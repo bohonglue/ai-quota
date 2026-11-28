@@ -1,0 +1,64 @@
+package app.aiquota.core
+
+import android.net.Uri
+import org.json.JSONObject
+
+/** 一次登入流程的暫存資料（PKCE） */
+data class LoginRequest(
+    val authorizeUrl: String,
+    val redirectUri: String,
+    val state: String,
+    val verifier: String,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("url", authorizeUrl).put("redirect", redirectUri)
+        .put("state", state).put("verifier", verifier)
+
+    companion object {
+        fun fromJson(o: JSONObject) = LoginRequest(
+            o.getString("url"), o.getString("redirect"), o.getString("state"), o.getString("verifier"),
+        )
+    }
+}
+
+/**
+ * 一家 AI 服務。要加新的 AI：寫一個新的 QuotaProvider，再加進 [Providers.all]。
+ *
+ * 帳號憑證以 JSONObject 存在 [Store]，內容由各 provider 自己決定。
+ */
+interface QuotaProvider {
+    val id: String
+    val name: String
+    /** 品牌色（ARGB），用在進度條 */
+    val color: Int
+    /** 登入前顯示的說明 */
+    val loginHint: String
+
+    /** App 內網頁登入：開這個網址，等網頁轉到 [LoginRequest.redirectUri] 時攔下來 */
+    fun newWebLogin(): LoginRequest
+
+    /** 攔到登入完成的網址後，用授權碼換 token，回傳要儲存的憑證 */
+    suspend fun finishWebLogin(callback: Uri, request: LoginRequest): JSONObject
+
+    /** 是否支援「用手機瀏覽器登入，再貼上授權碼」 */
+    val supportsBrowserLogin: Boolean get() = false
+    fun newBrowserLogin(): LoginRequest = throw UnsupportedOperationException()
+    suspend fun finishBrowserLogin(pasted: String, request: LoginRequest): JSONObject =
+        throw UnsupportedOperationException()
+
+    /**
+     * 查詢額度。[save] 用來在 token 更新後存回新的憑證。
+     * 登入失效時丟 [LoginExpiredException]。
+     */
+    suspend fun fetch(credentials: JSONObject, save: (JSONObject) -> Unit): QuotaSnapshot
+}
+
+/** 所有支援的 AI，順序就是畫面上的順序 */
+object Providers {
+    val all: List<QuotaProvider> = listOf(
+        app.aiquota.provider.ClaudeProvider,
+        app.aiquota.provider.GoogleProvider,
+    )
+
+    fun byId(id: String): QuotaProvider? = all.firstOrNull { it.id == id }
+}

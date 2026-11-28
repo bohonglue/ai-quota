@@ -1,0 +1,335 @@
+package app.aiquota.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.aiquota.core.LoginRequest
+import app.aiquota.core.Providers
+import app.aiquota.core.QuotaProvider
+import app.aiquota.core.QuotaSnapshot
+import app.aiquota.core.QuotaWindow
+import app.aiquota.core.Store
+import app.aiquota.core.TimeFormat
+import app.aiquota.login.LoginActivity
+import app.aiquota.notify.QuotaNotification
+import app.aiquota.refresh.Refresher
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen() {
+    val context = LocalContext.current
+    val store = remember { Store.get(context) }
+    val scope = rememberCoroutineScope()
+    val snapshots by store.snapshots.collectAsState()
+    val signedIn by store.signedIn.collectAsState()
+    val notifyOn by store.notificationEnabled.collectAsState()
+    var refreshing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var showUpdate by remember { mutableStateOf<Boolean?>(true) } // true = 啟動時靜默檢查
+    var pasteFor by remember { mutableStateOf<Pair<QuotaProvider, LoginRequest>?>(null) }
+    var confirmSignOut by remember { mutableStateOf<QuotaProvider?>(null) }
+
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            try { Refresher.refreshAll(context) } finally { refreshing = false }
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(context, "沒有通知權限，無法在通知欄顯示", Toast.LENGTH_LONG).show()
+        scope.launch { Refresher.updateViews(context) }
+    }
+    fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !QuotaNotification.canPost(context)) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (notifyOn) askNotificationPermission()
+        if (signedIn.isNotEmpty()) refresh()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("AI 額度") },
+                actions = {
+                    IconButton(onClick = { refresh() }, enabled = !refreshing) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "重新整理")
+                    }
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("檢查更新") }, onClick = { menu = false; showUpdate = false })
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            items(Providers.all, key = { it.id }) { p ->
+                ProviderCard(
+                    provider = p,
+                    signedIn = p.id in signedIn,
+                    snapshot = snapshots[p.id],
+                    onLogin = { context.startActivity(LoginActivity.intent(context, p.id)) },
+                    onBrowserLogin = {
+                        val req = p.newBrowserLogin()
+                        store.savePendingLogin(p.id, req)
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(req.authorizeUrl)))
+                        pasteFor = p to req
+                    },
+                    onSignOut = { confirmSignOut = p },
+                )
+            }
+            item {
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("在通知欄常駐顯示", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "下拉通知欄就能看到用量；每 15 分鐘自動更新，也可以按通知上的「重新整理」。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = notifyOn,
+                            onCheckedChange = {
+                                store.setNotificationEnabled(it)
+                                if (it) askNotificationPermission()
+                                scope.launch { Refresher.updateViews(context) }
+                            },
+                        )
+                    }
+                }
+            }
+            item {
+                Text(
+                    "桌面小工具：長按桌面 →「小工具」→ 找「AI 額度」。\n" +
+                        "登入資料只存在這支手機，App 只讀取用量，不會用你的帳號做其他事。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+
+    pasteFor?.let { (p, req) ->
+        PasteCodeDialog(
+            provider = p,
+            onDismiss = { pasteFor = null },
+            onSubmit = { code ->
+                scope.launch {
+                    try {
+                        val cred = p.finishBrowserLogin(code, store.pendingLogin(p.id) ?: req)
+                        store.saveCredentials(p.id, cred)
+                        store.clearPendingLogin(p.id)
+                        pasteFor = null
+                        refresh()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: "登入失敗", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+        )
+    }
+
+    confirmSignOut?.let { p ->
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = null },
+            title = { Text("登出 ${p.name}？") },
+            text = { Text("會刪除這支手機上存的 ${p.name} 登入資料。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.signOut(p.id)
+                    confirmSignOut = null
+                    scope.launch { Refresher.updateViews(context) }
+                }) { Text("登出") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = null }) { Text("取消") } },
+        )
+    }
+
+    showUpdate?.let { silent -> UpdateDialog(silent = silent, onDismiss = { showUpdate = null }) }
+}
+
+@Composable
+private fun ProviderCard(
+    provider: QuotaProvider,
+    signedIn: Boolean,
+    snapshot: QuotaSnapshot?,
+    onLogin: () -> Unit,
+    onBrowserLogin: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(provider.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                snapshot?.plan?.let {
+                    Text(
+                        "  ·  $it",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (signedIn) TextButton(onClick = onSignOut) { Text("登出") }
+            }
+            if (!signedIn) {
+                Text(
+                    provider.loginHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onLogin) { Text("登入") }
+                    if (provider.supportsBrowserLogin) {
+                        OutlinedButton(onClick = onBrowserLogin) { Text("用瀏覽器登入") }
+                    }
+                }
+                return@Column
+            }
+            snapshot?.account?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            snapshot?.error?.let {
+                Spacer(Modifier.height(6.dp))
+                Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (snapshot.needsLogin) {
+                    TextButton(onClick = onLogin) { Text("重新登入") }
+                }
+            }
+            val windows = snapshot?.windows.orEmpty()
+            if (windows.isEmpty() && snapshot?.error == null) {
+                Spacer(Modifier.height(8.dp))
+                Text("讀取中…", style = MaterialTheme.typography.bodyMedium)
+            }
+            windows.forEachIndexed { i, w ->
+                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp), color = Color.Transparent)
+                WindowRow(w, Color(provider.color))
+            }
+            snapshot?.updatedAt?.takeIf { it > 0 }?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "更新於 ${TimeFormat.clock(it)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindowRow(w: QuotaWindow, color: Color) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(w.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                "${TimeFormat.reset(w.resetsAt)}  ${TimeFormat.percent(w.usedPercent)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(6.dp),
+            color = color,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
+    }
+}
+
+@Composable
+private fun PasteCodeDialog(provider: QuotaProvider, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("貼上 ${provider.name} 授權碼") },
+        text = {
+            Column {
+                Text(
+                    "在瀏覽器登入並按「授權」後，頁面會顯示一段授權碼。按「複製」，回到這裡貼上。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = code, onValueChange = { code = it }, singleLine = true, label = { Text("授權碼") })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSubmit(code) }, enabled = code.isNotBlank()) { Text("完成登入") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}

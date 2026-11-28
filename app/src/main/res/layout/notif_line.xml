@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingVertical="1dp">
+
+    <TextView
+        android:id="@+id/name"
+        style="@style/TextAppearance.Compat.Notification.Title"
+        android:layout_width="64dp"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/summary"
+        style="@style/TextAppearance.Compat.Notification"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textSize="14sp" />
+</LinearLayout>

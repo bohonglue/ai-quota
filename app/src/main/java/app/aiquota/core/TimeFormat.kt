@@ -1,0 +1,48 @@
+package app.aiquota.core
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** 重設時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
+object TimeFormat {
+    private val locale = Locale.TRADITIONAL_CHINESE
+    private val time = DateTimeFormatter.ofPattern("ah:mm", locale)
+    private val weekdayTime = DateTimeFormatter.ofPattern("EEE ah:mm", locale)
+    private val dateTime = DateTimeFormatter.ofPattern("M月d日 ah:mm", locale)
+    private val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
+
+    fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
+        if (epochMs == null) return ""
+        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+        val diff = epochMs - now
+        return when {
+            diff <= 0 -> "已重設"
+            diff < 20 * HOUR -> "${time.format(t)} 重設"
+            diff < 6 * DAY -> "${weekdayTime.format(t)} 重設"
+            else -> "${dateTime.format(t)} 重設"
+        }
+    }
+
+    /** 短版，給通知收合時用：「2小時後」「週二」 */
+    fun resetShort(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
+        if (epochMs == null) return ""
+        val diff = epochMs - now
+        if (diff <= 0) return ""
+        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+        return when {
+            diff < HOUR -> "${diff / 60_000 + 1}分後"
+            diff < 20 * HOUR -> time.format(t)
+            else -> DateTimeFormatter.ofPattern("EEE", locale).format(t)
+        }
+    }
+
+    fun clock(epochMs: Long): String =
+        clock.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+    fun percent(p: Double): String = "${Math.round(p.coerceIn(0.0, 100.0))}%"
+
+    private const val HOUR = 3_600_000L
+    private const val DAY = 24 * HOUR
+}
