@@ -294,7 +294,7 @@ private fun ProviderCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onLogin) { Text("登入") }
                     if (provider.supportsBrowserLogin) {
-                        OutlinedButton(onClick = onBrowserLogin) { Text("用瀏覽器登入") }
+                        OutlinedButton(onClick = onBrowserLogin) { Text("手動貼上授權碼") }
                     }
                 }
                 return@Column

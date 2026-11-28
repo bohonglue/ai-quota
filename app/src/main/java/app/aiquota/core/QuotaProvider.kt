@@ -40,6 +40,13 @@ interface QuotaProvider {
     /** 攔到登入完成的網址後，用授權碼換 token，回傳要儲存的憑證 */
     suspend fun finishWebLogin(callback: Uri, request: LoginRequest): JSONObject
 
+    /**
+     * true = 用手機的瀏覽器（Chrome）登入：App 在手機上開一個只給本機用的小伺服器接收登入結果。
+     * 沿用瀏覽器裡已登入的帳號，也支援 Google 登入、密碼管理員。
+     * false = 在 App 內的網頁登入。
+     */
+    val useSystemBrowser: Boolean get() = false
+
     /** 是否支援「用手機瀏覽器登入，再貼上授權碼」 */
     val supportsBrowserLogin: Boolean get() = false
     fun newBrowserLogin(): LoginRequest = throw UnsupportedOperationException()

@@ -26,6 +26,7 @@ object ClaudeProvider : QuotaProvider {
     override val color = 0xFFD97757.toInt()
     override val loginHint = "用 Claude 帳號登入（和 Claude Code 相同的授權方式），只讀取用量。"
     override val supportsBrowserLogin = true
+    override val useSystemBrowser = true
 
     private const val CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
     private const val AUTHORIZE_URL = "https://claude.com/cai/oauth/authorize"
