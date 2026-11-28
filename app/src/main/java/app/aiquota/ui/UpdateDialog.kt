@@ -110,7 +110,7 @@ fun UpdateDialog(silent: Boolean, onDismiss: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             if (Updater.canInstall(context)) "下載完成，按「安裝」更新。你的登入資料會保留。"
-                            else "第一次更新需要允許「AI 額度」安裝應用程式：按「前往設定」打開開關，回來後再按「安裝」。",
+                            else "第一次更新需要允許「AI 用量」安裝應用程式：按「前往設定」打開開關，回來後再按「安裝」。",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

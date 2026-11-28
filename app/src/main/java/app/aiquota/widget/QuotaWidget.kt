@@ -83,7 +83,7 @@ private fun Content(items: List<Pair<QuotaProvider, QuotaSnapshot?>>) {
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "AI 額度",
+                "AI 用量",
                 style = TextStyle(color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight(),
             )

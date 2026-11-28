@@ -55,6 +55,6 @@ jobs:
         run: |
           git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.txt
           gh release create "v1.${{ github.run_number }}" out/AIQuota.apk \
-            --title "AI 額度 v1.${{ github.run_number }}" \
+            --title "AI 用量 v1.${{ github.run_number }}" \
             --notes-file notes.txt \
             --latest

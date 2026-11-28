@@ -50,10 +50,10 @@ object QuotaNotification {
                 setSound(null, null)
             }
         nm.createNotificationChannel(
-            channel(CHANNEL_TOP, "AI 額度（常駐展開）", NotificationManager.IMPORTANCE_DEFAULT, "排在通知列最上面，直接展開顯示用量"),
+            channel(CHANNEL_TOP, "AI 用量（常駐展開）", NotificationManager.IMPORTANCE_DEFAULT, "排在通知列最上面，直接展開顯示用量"),
         )
         nm.createNotificationChannel(
-            channel(CHANNEL_COMPACT, "AI 額度（收合）", NotificationManager.IMPORTANCE_LOW, "收合成一行，點一下展開"),
+            channel(CHANNEL_COMPACT, "AI 用量（收合）", NotificationManager.IMPORTANCE_LOW, "收合成一行，點一下展開"),
         )
     }
 
@@ -153,7 +153,7 @@ object QuotaNotification {
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(collapsed)
             .setCustomBigContentView(expanded)
-            .setContentTitle("AI 額度")
+            .setContentTitle("AI 用量")
             .setSubText(updated.ifEmpty { null })
             .setDeleteIntent(dismissed)
             .addAction(0, "重新整理", refresh)

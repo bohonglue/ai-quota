@@ -112,7 +112,7 @@ fun HomeScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AI 額度") },
+                title = { Text("AI 用量") },
                 actions = {
                     IconButton(onClick = { refresh() }, enabled = !refreshing) {
                         Icon(Icons.Filled.Refresh, contentDescription = "重新整理")
@@ -195,7 +195,7 @@ fun HomeScreen() {
             }
             item {
                 Text(
-                    "桌面小工具：長按桌面 →「小工具」→ 找「AI 額度」。\n" +
+                    "桌面小工具：長按桌面 →「小工具」→ 找「AI 用量」。\n" +
                         "登入資料只存在這支手機，App 只讀取用量，不會用你的帳號做其他事。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

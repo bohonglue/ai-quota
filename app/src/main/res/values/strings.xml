@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AI 額度</string>
-    <string name="widget_name">AI 額度</string>
+    <string name="app_name">AI 用量</string>
+    <string name="widget_name">AI 用量</string>
     <string name="widget_desc">顯示 Claude、Gemini 的 5 小時與每週用量</string>
 </resources>

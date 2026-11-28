@@ -23,7 +23,7 @@ object GoogleProvider : QuotaProvider {
     override val id = "google"
     override val name = "Gemini"
     override val color = 0xFF4C8DF6.toInt()
-    override val loginHint = "用 Google 帳號登入，讀取 Google AI 方案（Gemini / Antigravity）的額度。"
+    override val loginHint = "用 Google 帳號登入，讀取 Google AI 方案（Gemini / Antigravity）的用量。"
 
     private const val CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
     // Antigravity 桌面版內建的 client secret（安裝型 App 的 secret 不是機密）
@@ -147,7 +147,7 @@ object GoogleProvider : QuotaProvider {
         val project = cred.optStringOrNull("project")
             ?: error("這個 Google 帳號還沒有 Gemini Code Assist / Antigravity 專案，請先在電腦上用 Antigravity 登入一次")
         val windows = withAuthRetry { fetchWindows(it, project) }
-        if (windows.isEmpty()) error("Google 沒有回傳額度資料")
+        if (windows.isEmpty()) error("Google 沒有回傳用量資料")
         return QuotaSnapshot(
             providerId = id,
             plan = cred.optStringOrNull("plan"),
