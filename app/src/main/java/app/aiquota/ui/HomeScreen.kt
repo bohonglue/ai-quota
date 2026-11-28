@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -76,6 +79,7 @@ fun HomeScreen() {
     val snapshots by store.snapshots.collectAsState()
     val signedIn by store.signedIn.collectAsState()
     val notifyOn by store.notificationEnabled.collectAsState()
+    val notifyExpanded by store.notificationExpanded.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf<Boolean?>(true) } // true = 啟動時靜默檢查
@@ -146,6 +150,7 @@ fun HomeScreen() {
             }
             item {
                 Card(shape = RoundedCornerShape(16.dp)) {
+                  Column(Modifier.fillMaxWidth().padding(bottom = if (notifyOn) 12.dp else 0.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +158,7 @@ fun HomeScreen() {
                         Column(Modifier.weight(1f)) {
                             Text("在通知欄常駐顯示", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "下拉通知欄就能看到用量；每 15 分鐘自動更新，也可以按通知上的「重新整理」。",
+                                "每 15 分鐘自動更新，也可以按通知上的「重新整理」。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -167,6 +172,25 @@ fun HomeScreen() {
                             },
                         )
                     }
+                    if (notifyOn) {
+                        NotificationStyleOption(
+                            selected = notifyExpanded,
+                            title = "常駐展開",
+                            desc = "排在通知列最上面，直接看到每條進度條和重設時間。點通知會打開 App。",
+                        ) {
+                            store.setNotificationExpanded(true)
+                            scope.launch { Refresher.updateViews(context) }
+                        }
+                        NotificationStyleOption(
+                            selected = !notifyExpanded,
+                            title = "收合成一行",
+                            desc = "只佔一行，例如「Claude 3%·25%  Gemini 1%·4%」。點一下就在通知列展開查看。",
+                        ) {
+                            store.setNotificationExpanded(false)
+                            scope.launch { Refresher.updateViews(context) }
+                        }
+                    }
+                  }
                 }
             }
             item {
@@ -218,6 +242,23 @@ fun HomeScreen() {
     }
 
     showUpdate?.let { silent -> UpdateDialog(silent = silent, onDismiss = { showUpdate = null }) }
+}
+
+@Composable
+private fun NotificationStyleOption(selected: Boolean, title: String, desc: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 8.dp))
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
