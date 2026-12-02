@@ -47,6 +47,17 @@ interface QuotaProvider {
      */
     val useSystemBrowser: Boolean get() = false
 
+    /**
+     * 不是 OAuth，而是用網頁登入狀態讀取：App 內網頁打開這個網址，使用者登入後，
+     * 由 [pageScript] 找到用量頁並讀出文字，再交給 [parsePage]。
+     */
+    val webPageUrl: String? get() = null
+    val pageScript: String get() = ""
+    fun parsePage(text: String): List<QuotaWindow> = emptyList()
+
+    /** 登出時要額外清掉的東西（例如網頁 cookie） */
+    fun onSignOut() {}
+
     /** 是否支援「用手機瀏覽器登入，再貼上授權碼」 */
     val supportsBrowserLogin: Boolean get() = false
     fun newBrowserLogin(): LoginRequest = throw UnsupportedOperationException()
@@ -64,6 +75,7 @@ interface QuotaProvider {
 object Providers {
     val all: List<QuotaProvider> = listOf(
         app.aiquota.provider.ClaudeProvider,
+        app.aiquota.provider.GeminiAppProvider,
         app.aiquota.provider.GoogleProvider,
     )
 

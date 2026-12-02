@@ -62,7 +62,11 @@ class LoginActivity : ComponentActivity() {
         root = FrameLayout(this)
         spinner = ProgressBar(this).apply { isIndeterminate = true; visibility = View.GONE }
         setContentView(root)
-        if (provider.useSystemBrowser) startBrowserLogin() else startWebViewLogin()
+        when {
+            provider.webPageUrl != null -> startPageLogin()
+            provider.useSystemBrowser -> startBrowserLogin()
+            else -> startWebViewLogin()
+        }
         root.addView(spinner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     }
 
@@ -152,18 +156,13 @@ class LoginActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWebView(): WebView = WebView(this).apply {
+        // Google 不允許在一般 WebView 裡登入，用手機版 Chrome 的識別字串
+        app.aiquota.core.WebPageReader.configure(this)
         settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
             // 登入頁會用彈出視窗（例如「用 Google 登入」）
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
-            // Google 不允許在一般 WebView 裡登入，用手機版 Chrome 的識別字串
-            userAgentString = CHROME_UA
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean =
                 intercept(req.url)
@@ -195,7 +194,6 @@ class LoginActivity : ComponentActivity() {
 
     private fun startWebViewLogin() {
         request = provider.newWebLogin()
-        CookieManager.getInstance().removeAllCookies(null)
         val w = newWebView()
         web = w
         root.addView(w, ViewGroup.LayoutParams(-1, -1))
@@ -203,6 +201,7 @@ class LoginActivity : ComponentActivity() {
     }
 
     private fun intercept(uri: Uri): Boolean {
+        if (!::request.isInitialized) return false
         if (!uri.toString().startsWith(request.redirectUri)) return false
         if (handled) return true
         web?.visibility = View.INVISIBLE
@@ -210,6 +209,58 @@ class LoginActivity : ComponentActivity() {
         spinner.visibility = View.VISIBLE
         lifecycleScope.launch { finishLogin(uri) }
         return true
+    }
+
+    // ---------- 網頁登入狀態（Gemini App） ----------
+
+    private fun startPageLogin() {
+        val w = newWebView()
+        web = w
+        val banner = TextView(this).apply {
+            text = "登入 Google 帳號後，App 會自動打開「設定 → 用量限制」。\n" +
+                "如果沒有自動跳過去，請自己點左上選單 →「設定與說明」→「用量限制」。"
+            textSize = 13f
+            setPadding(32, 20, 32, 20)
+            setBackgroundColor(0xFFE8EEFF.toInt())
+            setTextColor(0xFF1F2430.toInt())
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(banner, LinearLayout.LayoutParams(-1, -2))
+        col.addView(w, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(col, ViewGroup.LayoutParams(-1, -1))
+        w.loadUrl(provider.webPageUrl!!)
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(3000)
+            while (!handled) {
+                val target = popup ?: web ?: break
+                val r = app.aiquota.core.WebPageReader.eval(target, provider.pageScript)
+                if (r?.optBoolean("found") == true) {
+                    val windows = provider.parsePage(r.optString("text"))
+                    if (windows.isNotEmpty()) {
+                        handled = true
+                        CookieManager.getInstance().flush()
+                        val store = Store.get(this@LoginActivity)
+                        val url = r.optString("url")
+                        store.saveCredentials(
+                            provider.id,
+                            org.json.JSONObject().put("usage_url", url.ifBlank { provider.webPageUrl }),
+                        )
+                        store.putSnapshot(
+                            app.aiquota.core.QuotaSnapshot(
+                                providerId = provider.id,
+                                windows = windows,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                        Refresher.updateViews(applicationContext)
+                        Toast.makeText(this@LoginActivity, "${provider.name} 已連結", Toast.LENGTH_SHORT).show()
+                        finish()
+                        break
+                    }
+                }
+                kotlinx.coroutines.delay(1500)
+            }
+        }
     }
 
     // ---------- 共用 ----------

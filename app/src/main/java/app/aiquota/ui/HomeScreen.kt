@@ -210,6 +210,7 @@ fun HomeScreen() {
             text = { Text("會刪除這支手機上存的 ${p.name} 登入資料。") },
             confirmButton = {
                 TextButton(onClick = {
+                    p.onSignOut()
                     store.signOut(p.id)
                     confirmSignOut = null
                     scope.launch { Refresher.updateViews(context) }

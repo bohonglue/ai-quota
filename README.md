@@ -5,7 +5,8 @@
 | AI | 顯示內容 | 登入方式 |
 | --- | --- | --- |
 | **Claude**（Pro / Max） | 5 小時限制、每週 · 所有模型（有用到時另列 Opus / Sonnet），各自的重設時間 | Claude 帳號（和 Claude Code 相同的 OAuth 授權） |
-| **Gemini**（Google AI 方案） | 目前用量（5 小時）、每週上限，各自的重設時間 | Google 帳號（Antigravity 的 OAuth 授權） |
+| **Gemini App**（Google AI 方案） | gemini.google.com「設定 → 用量限制」的目前用量、每週上限（實驗性，讀網頁文字） | 在 App 內登入 gemini.google.com |
+| **Antigravity** | 5 小時、每週額度（和 Gemini App 分開計算） | Google 帳號（Antigravity 的 OAuth 授權） |
 
 - 通知欄常駐：收合時一行一個 AI，展開有進度條和重設時間；滑掉會自己回來，不想要就在 App 裡關掉
 - 每 15 分鐘自動更新，通知上和小工具右上角都能手動「重新整理」
