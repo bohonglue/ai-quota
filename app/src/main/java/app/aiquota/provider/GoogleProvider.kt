@@ -21,9 +21,9 @@ import java.time.OffsetDateTime
  */
 object GoogleProvider : QuotaProvider {
     override val id = "google"
-    override val name = "Gemini"
+    override val name = "Antigravity"
     override val color = 0xFF4C8DF6.toInt()
-    override val loginHint = "用 Google 帳號登入，讀取 Google AI 方案（Gemini / Antigravity）的用量。"
+    override val loginHint = "用 Google 帳號登入，讀取 Google Antigravity 的用量（和 Gemini App 網頁上的用量是分開計算的）。"
 
     private const val CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
     // Antigravity 桌面版內建的 client secret（安裝型 App 的 secret 不是機密）

@@ -25,35 +25,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * 通知欄裡的常駐通知，兩種樣式：
- *
- * - 常駐展開：排在通知列最上面（Android 會自動展開最上面那則），直接看到每條額度的進度條與重設時間。
- * - 收合成一行：放在「靜音通知」區，只佔一行「Claude 3%·25%  Gemini 1%·4%」，點一下就地展開。
- *
- * Android 不允許 App 強制通知永遠展開，所以「常駐展開」是讓它排到最上面來達成。
+ * 通知欄裡的常駐通知：收合時只佔一行「Claude 3%·25%  Gemini 1%·4%」，
+ * 點一下就在通知列展開，看到每條額度的進度條與重設時間。
  */
 object QuotaNotification {
-    /** 常駐展開用：一般重要性（但不響鈴、不震動、不跳出），會排在通知列上方 */
-    private const val CHANNEL_TOP = "quota_top"
-    /** 收合用：低重要性，放在靜音區 */
-    private const val CHANNEL_COMPACT = "quota"
+    private const val CHANNEL = "quota"
     private const val ID = 1
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        fun channel(id: String, name: String, importance: Int, desc: String) =
-            NotificationChannel(id, name, importance).apply {
-                description = desc
+        nm.deleteNotificationChannel("quota_top") // 舊版「常駐展開」用的通道
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "AI 用量", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "收合成一行，點一下展開"
                 setShowBadge(false)
                 enableVibration(false)
                 enableLights(false)
                 setSound(null, null)
-            }
-        nm.createNotificationChannel(
-            channel(CHANNEL_TOP, "AI 用量（常駐展開）", NotificationManager.IMPORTANCE_DEFAULT, "排在通知列最上面，直接展開顯示用量"),
-        )
-        nm.createNotificationChannel(
-            channel(CHANNEL_COMPACT, "AI 用量（收合）", NotificationManager.IMPORTANCE_LOW, "收合成一行，點一下展開"),
+            },
         )
     }
 
@@ -71,7 +60,6 @@ object QuotaNotification {
             return
         }
 
-        val expandedMode = store.notificationExpanded.value
         val collapsed = RemoteViews(context.packageName, R.layout.notif_collapsed)
         val expanded = RemoteViews(context.packageName, R.layout.notif_expanded)
         collapsed.removeAllViews(R.id.rows)
@@ -96,7 +84,6 @@ object QuotaNotification {
                     }
                 },
             )
-            if (expandedMode) collapsed.addView(R.id.rows, line)
             oneLine += "${provider.name} " + when {
                 snap?.needsLogin == true -> "請重新登入"
                 windows.isEmpty() -> "…"
@@ -123,11 +110,9 @@ object QuotaNotification {
                 expanded.addView(R.id.rows, row)
             }
         }
-        if (!expandedMode) {
-            val single = RemoteViews(context.packageName, R.layout.notif_single)
-            single.setTextViewText(R.id.summary, oneLine.joinToString("    "))
-            collapsed.addView(R.id.rows, single)
-        }
+        val single = RemoteViews(context.packageName, R.layout.notif_single)
+        single.setTextViewText(R.id.summary, oneLine.joinToString("    "))
+        collapsed.addView(R.id.rows, single)
         val updated = if (latest > 0) "更新於 ${TimeFormat.clock(latest)}" else ""
         expanded.setTextViewText(R.id.updated, updated)
         expanded.setViewVisibility(R.id.updated, if (updated.isEmpty()) View.GONE else View.VISIBLE)
@@ -148,7 +133,7 @@ object QuotaNotification {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val builder = NotificationCompat.Builder(context, if (expandedMode) CHANNEL_TOP else CHANNEL_COMPACT)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(collapsed)
@@ -162,29 +147,16 @@ object QuotaNotification {
             .setSilent(true)
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (expandedMode) {
-            // 點通知打開 App；排序往上，讓系統自動展開
-            builder.setContentIntent(open)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setSortKey("0")
-        } else {
             // 不設 contentIntent：點一下通知就在通知列裡展開，不會跳進 App
-            builder.addAction(0, "開啟 App", open)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setCategory(NotificationCompat.CATEGORY_STATUS)
-        }
+            .addAction(0, "開啟 App", open)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
         val n = builder.build()
         try {
-            // 換樣式時要換通道，先收掉舊的再發，才會套用新的位置
-            if (lastMode != null && lastMode != expandedMode) nm.cancel(ID)
-            lastMode = expandedMode
             nm.notify(ID, n)
         } catch (_: SecurityException) {
         }
     }
-
-    @Volatile private var lastMode: Boolean? = null
 
     private fun shortLabel(label: String): String = when {
         label.startsWith("5 小時") || label.contains("5 小時") -> "5h"
