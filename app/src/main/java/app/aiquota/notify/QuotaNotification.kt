@@ -71,37 +71,28 @@ object QuotaNotification {
             latest = maxOf(latest, snap?.updatedAt ?: 0L)
             val windows = snap?.windows.orEmpty()
 
-            // 收合：一行摘要
-            val line = RemoteViews(context.packageName, R.layout.notif_line)
-            line.setTextViewText(R.id.name, provider.name)
-            line.setTextViewText(
-                R.id.summary,
-                when {
-                    snap?.needsLogin == true -> "請重新登入"
-                    windows.isEmpty() -> snap?.error ?: "讀取中…"
-                    else -> windows.take(2).joinToString("  ·  ") { w ->
-                        "${shortLabel(w.label)} ${TimeFormat.percent(w.usedPercent)}"
-                    }
-                },
-            )
             oneLine += "${provider.name} " + when {
                 snap?.needsLogin == true -> "請重新登入"
                 windows.isEmpty() -> "…"
                 else -> windows.take(2).joinToString("·") { TimeFormat.percent(it.usedPercent) }
             }
 
-            // 展開：標題 + 每條額度
-            val header = RemoteViews(context.packageName, R.layout.notif_header)
-            header.setTextViewText(R.id.name, provider.name)
-            header.setTextViewText(
-                R.id.detail,
-                listOfNotNull(snap?.plan, snap?.error?.let { "⚠ $it" }).joinToString("  "),
-            )
-            expanded.addView(R.id.rows, header)
-            for (w in windows) {
+            // 展開：每條額度一行「Claude  5h ▬▬▬ 64%  20:50」，三家 AI 也放得下
+            if (windows.isEmpty() || snap?.needsLogin == true) {
+                val msg = RemoteViews(context.packageName, R.layout.notif_msg)
+                msg.setTextViewText(R.id.name, provider.name)
+                msg.setTextViewText(
+                    R.id.message,
+                    if (snap?.needsLogin == true) "請重新登入" else snap?.error ?: "讀取中…",
+                )
+                expanded.addView(R.id.rows, msg)
+                continue
+            }
+            windows.forEachIndexed { i, w ->
                 val row = RemoteViews(context.packageName, R.layout.notif_row)
-                row.setTextViewText(R.id.label, w.label)
-                row.setTextViewText(R.id.reset, TimeFormat.reset(w.resetsAt))
+                row.setTextViewText(R.id.name, if (i == 0) provider.name + if (snap?.error != null) " ⚠" else "" else "")
+                row.setTextViewText(R.id.label, shortLabel(w.label))
+                row.setTextViewText(R.id.reset, TimeFormat.resetCompact(w.resetsAt))
                 row.setTextViewText(R.id.percent, TimeFormat.percent(w.usedPercent))
                 row.setProgressBar(R.id.bar, 100, w.usedPercent.coerceIn(0.0, 100.0).toInt().coerceAtLeast(1), false)
                 if (Build.VERSION.SDK_INT >= 31) {
@@ -114,8 +105,6 @@ object QuotaNotification {
         single.setTextViewText(R.id.summary, oneLine.joinToString("    "))
         collapsed.addView(R.id.rows, single)
         val updated = if (latest > 0) "更新於 ${TimeFormat.clock(latest)}" else ""
-        expanded.setTextViewText(R.id.updated, updated)
-        expanded.setViewVisibility(R.id.updated, if (updated.isEmpty()) View.GONE else View.VISIBLE)
 
         val open = PendingIntent.getActivity(
             context, 0,
@@ -159,9 +148,11 @@ object QuotaNotification {
     }
 
     private fun shortLabel(label: String): String = when {
-        label.startsWith("5 小時") || label.contains("5 小時") -> "5h"
-        label.startsWith("每週") -> "週"
-        else -> label
+        label.contains("5 小時") || label.startsWith("目前用量") -> "5h"
+        label.contains("Opus") -> "Opus"
+        label.contains("Sonnet") -> "Sonnet"
+        label.startsWith("每週") -> "每週"
+        else -> label.take(4)
     }
 
     const val ACTION_REFRESH = "app.aiquota.action.REFRESH"

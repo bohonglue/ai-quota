@@ -38,6 +38,14 @@ object TimeFormat {
         }
     }
 
+    /** 最短版，給通知展開的一行用：「20:50」或「12/8 21:00」 */
+    fun resetCompact(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
+        if (epochMs == null || epochMs <= now) return ""
+        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+        return if (epochMs - now < 20 * HOUR) clock.format(t)
+        else DateTimeFormatter.ofPattern("M/d HH:mm", locale).format(t)
+    }
+
     fun clock(epochMs: Long): String =
         clock.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 
