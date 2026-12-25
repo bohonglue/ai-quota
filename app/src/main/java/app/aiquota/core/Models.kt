@@ -10,17 +10,25 @@ data class QuotaWindow(
     val usedPercent: Double,
     /** 重設時間（epoch 毫秒），不知道就是 null */
     val resetsAt: Long?,
+    /** 這條額度屬於哪一組模型；這家 AI 沒有分組就是 null */
+    val group: String? = null,
+    /** 這一組包含哪些模型，例如「Gemini Flash、Gemini Pro」 */
+    val models: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("label", label)
         .put("used", usedPercent)
         .put("reset", resetsAt ?: JSONObject.NULL)
+        .put("group", group ?: JSONObject.NULL)
+        .put("models", models ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = QuotaWindow(
             label = o.optString("label"),
             usedPercent = o.optDouble("used", 0.0),
             resetsAt = if (o.isNull("reset")) null else o.optLong("reset"),
+            group = o.optStringOrNull("group"),
+            models = o.optStringOrNull("models"),
         )
     }
 }

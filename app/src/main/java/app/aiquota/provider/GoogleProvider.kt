@@ -12,16 +12,18 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.optStringOrNull
 import org.json.JSONObject
 import java.time.OffsetDateTime
+import kotlin.math.floor
 
 /**
  * Google（Gemini / Google AI 方案）。
  *
  * 登入：用 Google 帳號授權，走 Google Antigravity 的 OAuth（和 quota-widget 同樣的做法）。
- * 額度：Antigravity 的 retrieveUserQuotaSummary，回傳「5 小時」與「每週」兩種額度。
+ * 額度：Antigravity 的 retrieveUserQuotaSummary，每一組模型各回傳「5 小時」與「每週」兩種額度。
  */
 object GoogleProvider : QuotaProvider {
     override val id = "google"
     override val name = "Antigravity"
+    override val shortName = "AG"
     override val color = 0xFF4C8DF6.toInt()
     override val loginHint = "用 Google 帳號登入，讀取 Google Antigravity 的用量（和 Gemini App 網頁上的用量是分開計算的）。"
 
@@ -36,6 +38,8 @@ object GoogleProvider : QuotaProvider {
     private const val REDIRECT = "http://localhost:53683/oauth-callback"
     private const val AG_USER_AGENT =
         "antigravity/hub/2.32.1 (aidev_client; os_type=android; arch=arm64; cl=1021296516)"
+    private const val LABEL_5H = "5 小時限制"
+    private const val LABEL_WEEKLY = "每週上限"
     private val SCOPES = listOf(
         "https://www.googleapis.com/auth/cloud-platform",
         "https://www.googleapis.com/auth/userinfo.email",
@@ -181,29 +185,44 @@ object GoogleProvider : QuotaProvider {
     }
 
     private suspend fun fetchWindows(token: String, project: String): List<QuotaWindow> {
-        val summary = call(DAILY, "retrieveUserQuotaSummary", token, JSONObject().put("project", project))
-        var fiveHour: QuotaWindow? = null
-        var weekly: QuotaWindow? = null
-        val groups = summary.optJSONArray("groups")
-        for (i in 0 until (groups?.length() ?: 0)) {
-            val buckets = groups!!.optJSONObject(i)?.optJSONArray("buckets") ?: continue
-            for (j in 0 until buckets.length()) {
-                val b = buckets.optJSONObject(j) ?: continue
-                if (b.optBoolean("disabled")) continue
-                if (!b.has("remainingFraction")) continue
-                val used = ((1.0 - b.optDouble("remainingFraction", 1.0)) * 100).coerceIn(0.0, 100.0)
-                val reset = parseTime(b.optStringOrNull("resetTime"))
-                when (b.optString("window").lowercase()) {
-                    "5h" -> if (fiveHour == null || used > fiveHour.usedPercent) {
-                        fiveHour = QuotaWindow("目前用量（5 小時）", used, reset)
-                    }
-                    "weekly" -> if (weekly == null || used > weekly.usedPercent) {
-                        weekly = QuotaWindow("每週上限", used, reset)
-                    }
+        return parseSummary(call(DAILY, "retrieveUserQuotaSummary", token, JSONObject().put("project", project)))
+    }
+
+    /**
+     * 每一組模型（Gemini、Claude / GPT…）有自己的 5 小時與每週額度，互不影響，所以分開保留。
+     */
+    internal fun parseSummary(summary: JSONObject): List<QuotaWindow> {
+        val groups = summary.optJSONArray("groups") ?: return emptyList()
+        return (0 until groups.length()).mapNotNull { groups.optJSONObject(it) }.flatMap { g ->
+            val name = groupName(g.optStringOrNull("displayName"))
+            // 「Models within this group: Gemini Flash, Gemini Pro」
+            val models = g.optStringOrNull("description")
+                ?.takeIf { it.startsWith("Models within this group:") }
+                ?.substringAfter(':')?.split(',')?.joinToString("、") { it.trim() }
+            val buckets = g.optJSONArray("buckets")
+            val parsed = (0 until (buckets?.length() ?: 0)).mapNotNull { i ->
+                val b = buckets!!.optJSONObject(i) ?: return@mapNotNull null
+                if (b.optBoolean("disabled") || !b.has("remainingFraction")) return@mapNotNull null
+                val label = when (b.optString("window").lowercase()) {
+                    "5h" -> LABEL_5H
+                    "weekly" -> LABEL_WEEKLY
+                    else -> return@mapNotNull null
                 }
+                // 剩餘的部分無條件捨去到整數，和 Antigravity 電腦版顯示的一樣
+                val left = floor(b.optDouble("remainingFraction", 1.0) * 100 + 1e-6).coerceIn(0.0, 100.0)
+                QuotaWindow(label, 100.0 - left, parseTime(b.optStringOrNull("resetTime")), name, models)
+            }
+            listOf(LABEL_5H, LABEL_WEEKLY).mapNotNull { label ->
+                parsed.filter { it.label == label }.maxByOrNull { it.usedPercent }
             }
         }
-        return listOfNotNull(fiveHour, weekly)
+    }
+
+    private fun groupName(displayName: String?): String = when (displayName?.lowercase()) {
+        null -> "其他模型"
+        "gemini models" -> "Gemini 模型"
+        "claude and gpt models" -> "Claude / GPT 模型"
+        else -> displayName
     }
 
     private fun parseTime(s: String?): Long? = s?.let {

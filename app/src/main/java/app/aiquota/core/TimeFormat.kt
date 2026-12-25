@@ -13,15 +13,20 @@ object TimeFormat {
     private val dateTime = DateTimeFormatter.ofPattern("M月d日 ah:mm", locale)
     private val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
 
-    fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
-        if (epochMs == null) return ""
+    fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String = when {
+        epochMs == null -> ""
+        epochMs <= now -> "已重設"
+        else -> "${moment(epochMs, now)} 重設"
+    }
+
+    /** 未來的時間點：「下午8:50」「週二 下午9:00」 */
+    fun moment(epochMs: Long, now: Long = System.currentTimeMillis()): String {
         val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
         val diff = epochMs - now
         return when {
-            diff <= 0 -> "已重設"
-            diff < 20 * HOUR -> "${time.format(t)} 重設"
-            diff < 6 * DAY -> "${weekdayTime.format(t)} 重設"
-            else -> "${dateTime.format(t)} 重設"
+            diff < 20 * HOUR -> time.format(t)
+            diff < 6 * DAY -> weekdayTime.format(t)
+            else -> dateTime.format(t)
         }
     }
 

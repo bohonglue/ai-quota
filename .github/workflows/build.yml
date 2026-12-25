@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,9 @@ jobs:
             echo "::warning::沒有設定 KEYSTORE_BASE64，這次用 debug 金鑰簽章（之後的更新可能無法覆蓋安裝）"
           fi
 
+      - name: Unit tests
+        run: ./gradlew testReleaseUnitTest --no-daemon
+
       - name: Build release APK
         env:
           AIQUOTA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -49,7 +53,7 @@ jobs:
       # 有正式金鑰時，發佈成 GitHub Release，手機瀏覽器免登入就能下載：
       # https://github.com/<帳號>/ai-quota/releases/latest/download/AIQuota.apk
       - name: Publish release
-        if: env.SIGNED == '1'
+        if: env.SIGNED == '1' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
