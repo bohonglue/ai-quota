@@ -44,7 +44,8 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
-import app.aiquota.core.isUsedUp
+import app.aiquota.core.plainLabel
+import app.aiquota.core.remainingPercent
 import app.aiquota.refresh.RefreshWorker
 
 /** 桌面小工具：每個 AI 一區，每條額度一條進度條 */
@@ -160,7 +161,25 @@ private fun GroupBlock(group: QuotaGroup, provider: QuotaProvider) {
                 maxLines = 1,
             )
         }
-        group.windows.forEach { WindowRow(it, provider) }
+        val limit = group.tightest()
+        if (status == QuotaStatus.OUT && limit != null) {
+            // 用完了先說什麼時候恢復，其他額度用一行帶過
+            Text(
+                "${limit.plainLabel}的額度用完了" + (limit.resetsAt?.let { "，${TimeFormat.moment(it)} 恢復" } ?: ""),
+                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+                modifier = GlanceModifier.padding(top = 3.dp),
+            )
+            val others = group.windows.filter { it != limit }
+            if (others.isNotEmpty()) {
+                Text(
+                    others.joinToString("、") { "${it.plainLabel}還剩 ${it.remainingPercent}%" } + "，要等恢復才能用",
+                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+                    modifier = GlanceModifier.padding(top = 2.dp),
+                )
+            }
+        } else {
+            group.windows.forEach { WindowRow(it, provider) }
+        }
     }
 }
 
@@ -171,21 +190,21 @@ private fun WindowRow(w: QuotaWindow, provider: QuotaProvider) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            w.label,
+            w.plainLabel,
             style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
             modifier = GlanceModifier.defaultWeight(),
             maxLines = 1,
         )
         Text(
-            "${TimeFormat.resetShort(w.resetsAt)}  ${TimeFormat.percent(w.usedPercent)}",
+            "${TimeFormat.resetShort(w.resetsAt).let { if (it.isEmpty()) "" else "$it 補滿  " }}剩 ${w.remainingPercent}%",
             style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp),
             maxLines = 1,
         )
     }
     LinearProgressIndicator(
-        progress = (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f),
+        progress = w.remainingPercent / 100f,
         modifier = GlanceModifier.fillMaxWidth().height(4.dp),
-        color = if (w.isUsedUp) GlanceTheme.colors.error else ColorProvider(Color(provider.color)),
+        color = ColorProvider(Color(provider.color)),
         backgroundColor = ColorProvider(Color(0x33888888)),
     )
 }

@@ -8,6 +8,7 @@
 | **Gemini App**（Google AI 方案） | gemini.google.com「設定 → 用量限制」的目前用量、每週上限（實驗性，讀網頁文字） | 在 App 內登入 gemini.google.com |
 | **Antigravity** | 「Gemini 模型」與「Claude / GPT 模型」各自的 5 小時、每週額度，並標示現在能不能用（和 Gemini App 分開計算） | Google 帳號（Antigravity 的 OAuth 授權） |
 
+- 全部顯示「還剩多少」（不是用了多少），並直接標示可以用／快用完／不能用；用完時寫出什麼時候恢復
 - 通知欄常駐：收合時一行一個 AI，展開有進度條和重設時間；滑掉會自己回來，不想要就在 App 裡關掉
 - 每 15 分鐘自動更新，通知上和小工具右上角都能手動「重新整理」
 - 登入資料只存在手機本機（不備份），App 只讀取用量

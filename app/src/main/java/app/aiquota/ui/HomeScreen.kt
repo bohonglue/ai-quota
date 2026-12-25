@@ -67,7 +67,8 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
-import app.aiquota.core.isUsedUp
+import app.aiquota.core.plainLabel
+import app.aiquota.core.remainingPercent
 import app.aiquota.login.LoginActivity
 import app.aiquota.notify.QuotaNotification
 import app.aiquota.refresh.Refresher
@@ -179,7 +180,8 @@ fun HomeScreen() {
             }
             item {
                 Text(
-                    "桌面小工具：長按桌面 →「小工具」→ 找「AI 用量」。\n" +
+                    "每個 AI 都有兩份額度：「這 5 小時」和「這週」。兩份都還有剩才能用，時間到會自動補滿。\n" +
+                        "桌面小工具：長按桌面 →「小工具」→ 找「AI 用量」。\n" +
                         "登入資料只存在這支手機，App 只讀取用量，不會用你的帳號做其他事。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -250,6 +252,10 @@ private fun ProviderCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                // 沒有分組的 AI，能不能用直接標在名稱旁邊
+                snapshot?.windows.orEmpty().grouped().singleOrNull { it.name == null }
+                    ?.takeIf { signedIn && !snapshot!!.needsLogin }
+                    ?.let { StatusPill(it.status()) }
                 if (signedIn) TextButton(onClick = onSignOut) { Text("登出") }
             }
             if (!signedIn) {
@@ -285,9 +291,10 @@ private fun ProviderCard(
             windows.grouped().forEachIndexed { i, g ->
                 if (g.name != null) {
                     if (i > 0) HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    GroupHeader(g.name, g)
+                    GroupSection(g.name, g, Color(provider.color))
+                } else {
+                    GroupBody(g, Color(provider.color))
                 }
-                g.windows.forEach { WindowRow(it, Color(provider.color)) }
             }
             snapshot?.updatedAt?.takeIf { it > 0 }?.let {
                 Spacer(Modifier.height(8.dp))
@@ -301,10 +308,9 @@ private fun ProviderCard(
     }
 }
 
-/** 一組模型的標題：名稱、現在能不能用、包含哪些模型，以及卡在哪一條額度 */
+/** 一組模型：名稱、現在能不能用、哪些模型算這組，以及還剩多少 */
 @Composable
-private fun GroupHeader(name: String, group: QuotaGroup) {
-    val status = group.status()
+private fun GroupSection(name: String, group: QuotaGroup, color: Color) {
     Column(Modifier.padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -313,9 +319,14 @@ private fun GroupHeader(name: String, group: QuotaGroup) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            StatusPill(status, group.remainingPercent())
+            StatusPill(group.status())
         }
-        group.models?.let {
+        val hint = when (name) {
+            "Gemini 模型" -> "名字有 Gemini 的模型都用這份額度"
+            "Claude / GPT 模型" -> "名字有 Claude 或 GPT 的模型都用這份額度"
+            else -> group.models
+        }
+        hint?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -323,12 +334,36 @@ private fun GroupHeader(name: String, group: QuotaGroup) {
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        val limit = group.tightest()
-        if (status == QuotaStatus.OUT && limit != null) {
+        GroupBody(group, color)
+    }
+}
+
+/** 還能用就列出還剩多少；用完了先說什麼時候恢復，其他額度用小字列在下面 */
+@Composable
+private fun GroupBody(group: QuotaGroup, color: Color) {
+    val limit = group.tightest()
+    if (group.status() != QuotaStatus.OUT || limit == null) {
+        group.windows.forEach { WindowRow(it, color) }
+        return
+    }
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(
+            "${limit.plainLabel}的額度用完了",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        limit.resetsAt?.let {
             Text(
-                "${limit.label}已用完" + (limit.resetsAt?.let { "，${TimeFormat.moment(it)} 後才能再用" } ?: ""),
+                "${TimeFormat.moment(it)} 恢復（${TimeFormat.until(it)}）",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        group.windows.filter { it != limit }.forEach {
+            Text(
+                "${it.plainLabel}還剩 ${it.remainingPercent}%，但要等${limit.plainLabel}的額度恢復才能用",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -336,11 +371,11 @@ private fun GroupHeader(name: String, group: QuotaGroup) {
 }
 
 @Composable
-private fun StatusPill(status: QuotaStatus, remaining: Int) {
+private fun StatusPill(status: QuotaStatus) {
     val dark = isSystemInDarkTheme()
     val (text, color) = when (status) {
-        QuotaStatus.OK -> "可以用 · 剩 $remaining%" to if (dark) Color(0xFF8BD99A) else Color(0xFF1B6E32)
-        QuotaStatus.LOW -> "快用完 · 剩 $remaining%" to if (dark) Color(0xFFF5C451) else Color(0xFF7A5200)
+        QuotaStatus.OK -> "可以用" to if (dark) Color(0xFF8BD99A) else Color(0xFF1B6E32)
+        QuotaStatus.LOW -> "快用完" to if (dark) Color(0xFFF5C451) else Color(0xFF7A5200)
         QuotaStatus.OUT -> "不能用" to MaterialTheme.colorScheme.error
     }
     Text(
@@ -357,18 +392,18 @@ private fun StatusPill(status: QuotaStatus, remaining: Int) {
 private fun WindowRow(w: QuotaWindow, color: Color) {
     Column(Modifier.padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(w.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(w.plainLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
-                "${TimeFormat.reset(w.resetsAt)}  已用 ${TimeFormat.percent(w.usedPercent)}",
+                "${TimeFormat.reset(w.resetsAt)}  還剩 ${w.remainingPercent}%",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(
-            progress = { (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f) },
+            progress = { w.remainingPercent / 100f },
             modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = if (w.isUsedUp) MaterialTheme.colorScheme.error else color,
+            color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
             gapSize = 0.dp,

@@ -34,8 +34,12 @@ data class QuotaGroup(
         }
     }
 
-    /** 重設時間已過的額度，畫面上的數字是舊的，不拿來判斷能不能用 */
-    private fun active(now: Long) = windows.filter { it.resetsAt == null || it.resetsAt > now }
+    /**
+     * 拿來判斷能不能用的額度：重設時間已過的數字是舊的，不算；
+     * 只限單一模型的（例如「每週 · Opus」）用完時其他模型還能用，也不算。
+     */
+    private fun active(now: Long) =
+        windows.filter { (it.resetsAt == null || it.resetsAt > now) && !it.isSingleModel }
 
     companion object {
         const val LOW_PERCENT = 10
@@ -47,6 +51,23 @@ val QuotaWindow.remainingPercent: Int
     get() = floor(100.0 - usedPercent + 1e-6).toInt().coerceIn(0, 100)
 
 val QuotaWindow.isUsedUp: Boolean get() = remainingPercent <= 0
+
+/** 「每週 · Opus」→「Opus」；整組共用的額度是 null */
+private val QuotaWindow.singleModel: String?
+    get() = label.substringAfter(" · ", "").takeIf { it.isNotEmpty() && it != "所有模型" }
+
+private val QuotaWindow.isSingleModel: Boolean get() = singleModel != null
+
+/** 白話的額度名稱：「這 5 小時」「這週」「這週的 Opus」 */
+val QuotaWindow.plainLabel: String
+    get() {
+        val period = when {
+            "5 小時" in label || label.startsWith("目前用量") -> "這 5 小時"
+            label.startsWith("每週") -> "這週"
+            else -> return label
+        }
+        return singleModel?.let { "${period}的 $it" } ?: period
+    }
 
 /** 依分組整理，順序和服務回傳的一樣 */
 fun List<QuotaWindow>.grouped(): List<QuotaGroup> =
