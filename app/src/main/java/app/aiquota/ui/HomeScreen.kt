@@ -7,6 +7,8 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,10 +60,14 @@ import androidx.compose.ui.unit.dp
 import app.aiquota.core.LoginRequest
 import app.aiquota.core.Providers
 import app.aiquota.core.QuotaProvider
+import app.aiquota.core.QuotaGroup
 import app.aiquota.core.QuotaSnapshot
+import app.aiquota.core.QuotaStatus
 import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
+import app.aiquota.core.grouped
+import app.aiquota.core.isUsedUp
 import app.aiquota.login.LoginActivity
 import app.aiquota.notify.QuotaNotification
 import app.aiquota.refresh.Refresher
@@ -276,9 +282,12 @@ private fun ProviderCard(
                 Spacer(Modifier.height(8.dp))
                 Text("讀取中…", style = MaterialTheme.typography.bodyMedium)
             }
-            windows.forEachIndexed { i, w ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 2.dp), color = Color.Transparent)
-                WindowRow(w, Color(provider.color))
+            windows.grouped().forEachIndexed { i, g ->
+                if (g.name != null) {
+                    if (i > 0) HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    GroupHeader(g.name, g)
+                }
+                g.windows.forEach { WindowRow(it, Color(provider.color)) }
             }
             snapshot?.updatedAt?.takeIf { it > 0 }?.let {
                 Spacer(Modifier.height(8.dp))
@@ -292,13 +301,65 @@ private fun ProviderCard(
     }
 }
 
+/** 一組模型的標題：名稱、現在能不能用、包含哪些模型，以及卡在哪一條額度 */
+@Composable
+private fun GroupHeader(name: String, group: QuotaGroup) {
+    val status = group.status()
+    Column(Modifier.padding(top = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            StatusPill(status, group.remainingPercent())
+        }
+        group.models?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        val limit = group.tightest()
+        if (status == QuotaStatus.OUT && limit != null) {
+            Text(
+                "${limit.label}已用完" + (limit.resetsAt?.let { "，${TimeFormat.moment(it)} 後才能再用" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(status: QuotaStatus, remaining: Int) {
+    val dark = isSystemInDarkTheme()
+    val (text, color) = when (status) {
+        QuotaStatus.OK -> "可以用 · 剩 $remaining%" to if (dark) Color(0xFF8BD99A) else Color(0xFF1B6E32)
+        QuotaStatus.LOW -> "快用完 · 剩 $remaining%" to if (dark) Color(0xFFF5C451) else Color(0xFF7A5200)
+        QuotaStatus.OUT -> "不能用" to MaterialTheme.colorScheme.error
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = Modifier
+            .background(color.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
 @Composable
 private fun WindowRow(w: QuotaWindow, color: Color) {
     Column(Modifier.padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(w.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
-                "${TimeFormat.reset(w.resetsAt)}  ${TimeFormat.percent(w.usedPercent)}",
+                "${TimeFormat.reset(w.resetsAt)}  已用 ${TimeFormat.percent(w.usedPercent)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -307,7 +368,7 @@ private fun WindowRow(w: QuotaWindow, color: Color) {
         LinearProgressIndicator(
             progress = { (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f) },
             modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = color,
+            color = if (w.isUsedUp) MaterialTheme.colorScheme.error else color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
             gapSize = 0.dp,

@@ -10,7 +10,7 @@
     <TextView
         android:id="@+id/name"
         style="@style/TextAppearance.Compat.Notification.Title"
-        android:layout_width="86dp"
+        android:layout_width="96dp"
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"

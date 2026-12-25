@@ -37,9 +37,14 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.aiquota.MainActivity
 import app.aiquota.core.QuotaProvider
+import app.aiquota.core.QuotaGroup
 import app.aiquota.core.QuotaSnapshot
+import app.aiquota.core.QuotaStatus
+import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
+import app.aiquota.core.grouped
+import app.aiquota.core.isUsedUp
 import app.aiquota.refresh.RefreshWorker
 
 /** 桌面小工具：每個 AI 一區，每條額度一條進度條 */
@@ -115,33 +120,72 @@ private fun Content(items: List<Pair<QuotaProvider, QuotaSnapshot?>>) {
                             }
                             Text(note, style = TextStyle(color = subColor, fontSize = 11.sp))
                         }
-                        snap?.windows.orEmpty().forEach { w ->
-                            Row(
-                                modifier = GlanceModifier.fillMaxWidth().padding(top = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    w.label,
-                                    style = TextStyle(color = subColor, fontSize = 11.sp),
-                                    modifier = GlanceModifier.defaultWeight(),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    "${TimeFormat.resetShort(w.resetsAt)}  ${TimeFormat.percent(w.usedPercent)}",
-                                    style = TextStyle(color = textColor, fontSize = 11.sp),
-                                    maxLines = 1,
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f),
-                                modifier = GlanceModifier.fillMaxWidth().height(4.dp),
-                                color = ColorProvider(Color(provider.color)),
-                                backgroundColor = ColorProvider(Color(0x33888888)),
-                            )
-                        }
+                        // 沒有分組的 AI：額度直接列在名稱下面
+                        snap?.windows.orEmpty().filter { it.group == null }.forEach { WindowRow(it, provider) }
                     }
+                }
+                // Glance 一個 Column 最多 10 個子元件，所以每組模型自成一個 item
+                snap?.windows.orEmpty().grouped().filter { it.name != null }.forEach { g ->
+                    item { GroupBlock(g, provider) }
                 }
             }
         }
     }
+}
+
+/** 一組模型：名稱、還能不能用，以及每條額度 */
+@Composable
+private fun GroupBlock(group: QuotaGroup, provider: QuotaProvider) {
+    val color = GlanceTheme.colors.onSurface
+    val status = group.status()
+    Column(modifier = GlanceModifier.fillMaxWidth().padding(top = 5.dp)) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                group.name.orEmpty(),
+                style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                modifier = GlanceModifier.defaultWeight(),
+                maxLines = 1,
+            )
+            Text(
+                when (status) {
+                    QuotaStatus.OK -> "可以用"
+                    QuotaStatus.LOW -> "快用完"
+                    QuotaStatus.OUT -> "不能用"
+                },
+                style = TextStyle(
+                    color = if (status == QuotaStatus.OUT) GlanceTheme.colors.error else color,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+        group.windows.forEach { WindowRow(it, provider) }
+    }
+}
+
+@Composable
+private fun WindowRow(w: QuotaWindow, provider: QuotaProvider) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().padding(top = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            w.label,
+            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+            modifier = GlanceModifier.defaultWeight(),
+            maxLines = 1,
+        )
+        Text(
+            "${TimeFormat.resetShort(w.resetsAt)}  ${TimeFormat.percent(w.usedPercent)}",
+            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp),
+            maxLines = 1,
+        )
+    }
+    LinearProgressIndicator(
+        progress = (w.usedPercent / 100.0).toFloat().coerceIn(0.01f, 1f),
+        modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+        color = if (w.isUsedUp) GlanceTheme.colors.error else ColorProvider(Color(provider.color)),
+        backgroundColor = ColorProvider(Color(0x33888888)),
+    )
 }

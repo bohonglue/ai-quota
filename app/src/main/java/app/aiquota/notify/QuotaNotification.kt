@@ -17,8 +17,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.aiquota.MainActivity
 import app.aiquota.R
+import app.aiquota.core.QuotaStatus
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
+import app.aiquota.core.grouped
+import app.aiquota.core.isUsedUp
 import app.aiquota.refresh.RefreshWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,10 +30,12 @@ import kotlinx.coroutines.launch
 /**
  * 通知欄裡的常駐通知：收合時只佔一行「Claude 3%·25%  Gemini 1%·4%」，
  * 點一下就在通知列展開，看到每條額度的進度條與重設時間。
+ * 有分組的 AI（Antigravity）每組只列目前最卡的那一條，才放得進通知的高度。
  */
 object QuotaNotification {
     private const val CHANNEL = "quota"
     private const val ID = 1
+    private val USED_UP_COLOR = 0xFFE5484D.toInt()
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -71,9 +76,14 @@ object QuotaNotification {
             latest = maxOf(latest, snap?.updatedAt ?: 0L)
             val windows = snap?.windows.orEmpty()
 
-            oneLine += "${provider.name} " + when {
+            val groups = windows.grouped().filter { it.name != null }
+
+            oneLine += "${provider.shortName} " + when {
                 snap?.needsLogin == true -> "請重新登入"
                 windows.isEmpty() -> "…"
+                groups.isNotEmpty() -> groups.joinToString("·") {
+                    if (it.status() == QuotaStatus.OUT) "用完" else "${100 - it.remainingPercent()}%"
+                }
                 else -> windows.take(2).joinToString("·") { TimeFormat.percent(it.usedPercent) }
             }
 
@@ -88,21 +98,27 @@ object QuotaNotification {
                 expanded.addView(R.id.rows, msg)
                 continue
             }
-            windows.forEachIndexed { i, w ->
+            val warn = if (snap?.error != null) " ⚠" else ""
+            val rows = if (groups.isEmpty()) {
+                windows.mapIndexed { i, w -> (if (i == 0) provider.name + warn else "") to w }
+            } else {
+                groups.map { "${provider.shortName} ${shortGroup(it.name)}$warn" to (it.tightest() ?: it.windows.first()) }
+            }
+            rows.forEach { (name, w) ->
                 val row = RemoteViews(context.packageName, R.layout.notif_row)
-                row.setTextViewText(R.id.name, if (i == 0) provider.name + if (snap?.error != null) " ⚠" else "" else "")
+                row.setTextViewText(R.id.name, name)
                 row.setTextViewText(R.id.label, shortLabel(w.label))
                 row.setTextViewText(R.id.reset, TimeFormat.resetCompact(w.resetsAt))
                 row.setTextViewText(R.id.percent, TimeFormat.percent(w.usedPercent))
                 row.setProgressBar(R.id.bar, 100, w.usedPercent.coerceIn(0.0, 100.0).toInt().coerceAtLeast(1), false)
                 if (Build.VERSION.SDK_INT >= 31) {
-                    row.setColorStateList(R.id.bar, "setProgressTintList", ColorStateList.valueOf(provider.color))
+                    row.setColorStateList(R.id.bar, "setProgressTintList", ColorStateList.valueOf(if (w.isUsedUp) USED_UP_COLOR else provider.color))
                 }
                 expanded.addView(R.id.rows, row)
             }
         }
         val single = RemoteViews(context.packageName, R.layout.notif_single)
-        single.setTextViewText(R.id.summary, oneLine.joinToString("    "))
+        single.setTextViewText(R.id.summary, oneLine.joinToString("   "))
         collapsed.addView(R.id.rows, single)
         val updated = if (latest > 0) "更新於 ${TimeFormat.clock(latest)}" else ""
 
@@ -146,6 +162,9 @@ object QuotaNotification {
         } catch (_: SecurityException) {
         }
     }
+
+    private fun shortGroup(name: String?): String =
+        name.orEmpty().removeSuffix(" 模型").replace(" / ", "/")
 
     private fun shortLabel(label: String): String = when {
         label.contains("5 小時") || label.startsWith("目前用量") -> "5h"

@@ -29,6 +29,8 @@ data class LoginRequest(
 interface QuotaProvider {
     val id: String
     val name: String
+    /** 通知這種空間很小的地方用的短名稱 */
+    val shortName: String get() = name
     /** 品牌色（ARGB），用在進度條 */
     val color: Int
     /** 登入前顯示的說明 */
