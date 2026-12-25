@@ -23,7 +23,6 @@ import kotlin.math.floor
 object GoogleProvider : QuotaProvider {
     override val id = "google"
     override val name = "Antigravity"
-    override val shortName = "AG"
     override val color = 0xFF4C8DF6.toInt()
     override val loginHint = "用 Google 帳號登入，讀取 Google Antigravity 的用量（和 Gemini App 網頁上的用量是分開計算的）。"
 
@@ -40,6 +39,7 @@ object GoogleProvider : QuotaProvider {
         "antigravity/hub/2.32.1 (aidev_client; os_type=android; arch=arm64; cl=1021296516)"
     private const val LABEL_5H = "5 小時限制"
     private const val LABEL_WEEKLY = "每週上限"
+    private val WINDOW_ORDER = listOf("5h", "weekly")
     private val SCOPES = listOf(
         "https://www.googleapis.com/auth/cloud-platform",
         "https://www.googleapis.com/auth/userinfo.email",
@@ -200,21 +200,26 @@ object GoogleProvider : QuotaProvider {
                 ?.takeIf { it.startsWith("Models within this group:") }
                 ?.substringAfter(':')?.split(',')?.joinToString("、") { it.trim() }
             val buckets = g.optJSONArray("buckets")
-            val parsed = (0 until (buckets?.length() ?: 0)).mapNotNull { i ->
-                val b = buckets!!.optJSONObject(i) ?: return@mapNotNull null
-                if (b.optBoolean("disabled") || !b.has("remainingFraction")) return@mapNotNull null
-                val label = when (b.optString("window").lowercase()) {
-                    "5h" -> LABEL_5H
-                    "weekly" -> LABEL_WEEKLY
-                    else -> return@mapNotNull null
+            // 沒有剩餘數字或已停用的額度沒有東西可顯示，其他的全部保留
+            val usable = (0 until (buckets?.length() ?: 0)).mapNotNull { buckets!!.optJSONObject(it) }
+                .filter { !it.optBoolean("disabled") && it.has("remainingFraction") }
+            usable.groupBy { it.optString("window").lowercase() }
+                .toSortedMap(compareBy({ WINDOW_ORDER.indexOf(it).let { i -> if (i < 0) WINDOW_ORDER.size else i } }, { it }))
+                .flatMap { (window, sameWindow) ->
+                    // 同一種時間有好幾份時，ID 最短的是整組共用的（gemini-weekly），其餘是單一模型的
+                    sameWindow.sortedBy { it.optString("bucketId").length }.mapIndexed { i, b ->
+                        val title = b.optStringOrNull("displayName")
+                        val base = when (window) {
+                            "5h" -> LABEL_5H
+                            "weekly" -> LABEL_WEEKLY
+                            else -> title ?: window.ifEmpty { "其他額度" }
+                        }
+                        val label = if (i == 0) base else "$base · ${title ?: b.optString("bucketId")}"
+                        // 剩餘的部分無條件捨去到整數，和 Antigravity 電腦版顯示的一樣
+                        val left = floor(b.optDouble("remainingFraction", 1.0) * 100 + 1e-6).coerceIn(0.0, 100.0)
+                        QuotaWindow(label, 100.0 - left, parseTime(b.optStringOrNull("resetTime")), name, models)
+                    }
                 }
-                // 剩餘的部分無條件捨去到整數，和 Antigravity 電腦版顯示的一樣
-                val left = floor(b.optDouble("remainingFraction", 1.0) * 100 + 1e-6).coerceIn(0.0, 100.0)
-                QuotaWindow(label, 100.0 - left, parseTime(b.optStringOrNull("resetTime")), name, models)
-            }
-            listOf(LABEL_5H, LABEL_WEEKLY).mapNotNull { label ->
-                parsed.filter { it.label == label }.maxByOrNull { it.usedPercent }
-            }
         }
     }
 

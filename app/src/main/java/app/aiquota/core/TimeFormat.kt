@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 重設時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
+/** 補滿時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
 object TimeFormat {
     private val locale = Locale.TRADITIONAL_CHINESE
     private val time = DateTimeFormatter.ofPattern("ah:mm", locale)
@@ -15,8 +15,8 @@ object TimeFormat {
 
     fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String = when {
         epochMs == null -> ""
-        epochMs <= now -> "已重設"
-        else -> "${moment(epochMs, now)} 重設"
+        epochMs <= now -> "已補滿"
+        else -> "${moment(epochMs, now)} 補滿"
     }
 
     /** 未來的時間點：「下午8:50」「週二 下午9:00」 */
@@ -27,6 +27,16 @@ object TimeFormat {
             diff < 20 * HOUR -> time.format(t)
             diff < 6 * DAY -> weekdayTime.format(t)
             else -> dateTime.format(t)
+        }
+    }
+
+    /** 還要多久：「約 35 分鐘後」「約 22 小時後」「約 5 天後」 */
+    fun until(epochMs: Long, now: Long = System.currentTimeMillis()): String {
+        val diff = (epochMs - now).coerceAtLeast(0)
+        return when {
+            diff < HOUR -> "約 ${diff / 60_000 + 1} 分鐘後"
+            diff < 2 * DAY -> "約 ${Math.round(diff / HOUR.toDouble())} 小時後"
+            else -> "約 ${Math.round(diff / DAY.toDouble())} 天後"
         }
     }
 
@@ -43,12 +53,16 @@ object TimeFormat {
         }
     }
 
-    /** 最短版，給通知展開的一行用：「20:50」或「12/8 21:00」 */
+    /** 最短版，給通知展開的一行用：「20:50」「週六 21:00」或「12/8 21:00」 */
     fun resetCompact(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
         if (epochMs == null || epochMs <= now) return ""
         val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
-        return if (epochMs - now < 20 * HOUR) clock.format(t)
-        else DateTimeFormatter.ofPattern("M/d HH:mm", locale).format(t)
+        val diff = epochMs - now
+        return when {
+            diff < 20 * HOUR -> clock.format(t)
+            diff < 6 * DAY -> DateTimeFormatter.ofPattern("EEE HH:mm", locale).format(t)
+            else -> DateTimeFormatter.ofPattern("M/d HH:mm", locale).format(t)
+        }
     }
 
     fun clock(epochMs: Long): String =

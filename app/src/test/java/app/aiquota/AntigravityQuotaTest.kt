@@ -3,6 +3,7 @@ package app.aiquota
 import app.aiquota.core.QuotaStatus
 import app.aiquota.core.QuotaWindow
 import app.aiquota.core.grouped
+import app.aiquota.core.plainLabel
 import app.aiquota.core.remainingPercent
 import app.aiquota.provider.GoogleProvider
 import org.json.JSONObject
@@ -46,6 +47,41 @@ class AntigravityQuotaTest {
             QuotaWindow("5 小時限制", 100.0, now + 1000),
         ).grouped().single()
         assertEquals("每週上限", g.tightest(now)?.label)
+    }
+
+    @Test
+    fun `Antigravity 回傳的每份額度都保留`() {
+        val windows = GoogleProvider.parseSummary(
+            JSONObject(
+                """
+                {"groups":[
+                  {"displayName":"Gemini Models","buckets":[
+                    {"bucketId":"gemini-pro-weekly","displayName":"Pro","window":"weekly","remainingFraction":0},
+                    {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.5},
+                    {"bucketId":"gemini-daily","displayName":"Daily Limit","window":"daily","remainingFraction":0.7},
+                    {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.9}]},
+                  {"displayName":"Gemini 4 Argon","buckets":[
+                    {"bucketId":"gemini-argon-wtu-weekly","window":"weekly","remainingFraction":0.95}]}
+                ]}
+                """,
+            ),
+        )
+        val groups = windows.grouped()
+        assertEquals(listOf("Gemini 模型", "Gemini 4 Argon"), groups.map { it.name })
+        assertEquals(listOf("這 5 小時", "這週", "這週的 Pro", "Daily Limit"), groups[0].windows.map { it.plainLabel })
+        assertEquals(listOf(90, 50, 0, 70), groups[0].windows.map { it.remainingPercent })
+        assertEquals(QuotaStatus.OK, groups[0].status(now))
+        assertEquals(95, groups[1].remainingPercent(now))
+    }
+
+    @Test
+    fun `單一模型用完不影響整體`() {
+        val g = listOf(
+            QuotaWindow("5 小時限制", 20.0, now + 1000),
+            QuotaWindow("每週 · Opus", 100.0, now + 2000),
+        ).grouped().single()
+        assertEquals(QuotaStatus.OK, g.status(now))
+        assertEquals(listOf("這 5 小時", "這週的 Opus"), g.windows.map { it.plainLabel })
     }
 
     @Test
