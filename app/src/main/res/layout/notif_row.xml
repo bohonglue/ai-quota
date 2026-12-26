@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 一行一條額度：名稱  5 小時  ▬▬▬▬  剩 64%  20:50 -->
+<!-- 一行一條額度：名稱  5 小時  ▬▬▬▬  已用 64%  20:50 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -35,7 +35,7 @@
     <TextView
         android:id="@+id/percent"
         style="@style/TextAppearance.Compat.Notification"
-        android:layout_width="52dp"
+        android:layout_width="62dp"
         android:layout_height="wrap_content"
         android:gravity="end"
         android:maxLines="1"

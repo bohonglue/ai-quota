@@ -25,14 +25,14 @@ import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
 import app.aiquota.core.isUsedUp
 import app.aiquota.core.plainLabel
-import app.aiquota.core.remainingPercent
 import app.aiquota.refresh.RefreshWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
- * 通知欄裡的常駐通知：收合時只佔一行「還剩　Claude 75%   Gemini 96%」，
+ * 通知欄裡的常駐通知：收合時只佔一行「已用　Claude 25%   Gemini 4%」，
  * 點一下就在通知列展開，看到每條額度的進度條與重設時間。
  * 有分組的 AI（Antigravity）每組只列目前最卡的那一條，才放得進通知的高度。
  */
@@ -85,12 +85,12 @@ object QuotaNotification {
                 snap?.needsLogin == true -> "請重新登入"
                 windows.isEmpty() -> "…"
                 groups.isNotEmpty() -> groups.joinToString("·") {
-                    left(it)
+                    used(it)
                 }
-                else -> left(windows.grouped().first())
+                else -> used(windows.grouped().first())
             }
 
-            // 展開：每條額度一行「Claude  5 小時 ▬▬▬ 剩 64%  20:50」，三家 AI 也放得下
+            // 展開：每條額度一行「Claude  5 小時 ▬▬▬ 已用 64%  20:50」，三家 AI 也放得下
             if (windows.isEmpty() || snap?.needsLogin == true) {
                 val msg = RemoteViews(context.packageName, R.layout.notif_msg)
                 msg.setTextViewText(R.id.name, provider.name)
@@ -114,8 +114,8 @@ object QuotaNotification {
                 row.setTextViewText(R.id.name, name)
                 row.setTextViewText(R.id.label, label)
                 row.setTextViewText(R.id.reset, TimeFormat.resetCompact(w.resetsAt))
-                row.setTextViewText(R.id.percent, if (w.isUsedUp) "用完" else "剩 ${w.remainingPercent}%")
-                row.setProgressBar(R.id.bar, 100, w.remainingPercent, false)
+                row.setTextViewText(R.id.percent, if (w.isUsedUp) "用完" else "已用 ${TimeFormat.percent(w.usedPercent)}")
+                row.setProgressBar(R.id.bar, 100, w.usedPercent.coerceIn(0.0, 100.0).roundToInt(), false)
                 if (Build.VERSION.SDK_INT >= 31) {
                     row.setColorStateList(R.id.bar, "setProgressTintList", ColorStateList.valueOf(provider.color))
                 }
@@ -123,7 +123,7 @@ object QuotaNotification {
             }
         }
         val single = RemoteViews(context.packageName, R.layout.notif_single)
-        single.setTextViewText(R.id.summary, "還剩　" + oneLine.joinToString("   "))
+        single.setTextViewText(R.id.summary, "已用　" + oneLine.joinToString("   "))
         collapsed.addView(R.id.rows, single)
         val updated = if (latest > 0) "更新於 ${TimeFormat.clock(latest)}" else ""
 
@@ -171,8 +171,8 @@ object QuotaNotification {
     private fun shortGroup(name: String?): String =
         name.orEmpty().removeSuffix(" 模型").substringBefore(" / ")
 
-    private fun left(group: QuotaGroup): String =
-        if (group.status() == QuotaStatus.OUT) "用完" else "${group.remainingPercent()}%"
+    private fun used(group: QuotaGroup): String =
+        if (group.status() == QuotaStatus.OUT) "用完" else TimeFormat.percent(group.tightest()?.usedPercent ?: 0.0)
 
     private fun shortLabel(w: QuotaWindow): String =
         w.plainLabel.removePrefix("這週的 ").removePrefix("這 ")
