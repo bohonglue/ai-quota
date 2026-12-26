@@ -68,7 +68,6 @@ import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
 import app.aiquota.core.plainLabel
-import app.aiquota.core.remainingPercent
 import app.aiquota.login.LoginActivity
 import app.aiquota.notify.QuotaNotification
 import app.aiquota.refresh.Refresher
@@ -180,7 +179,8 @@ fun HomeScreen() {
             }
             item {
                 Text(
-                    "每個 AI 都有兩份額度：「這 5 小時」和「這週」。兩份都還有剩才能用，時間到會自動補滿。\n" +
+                    "每個 AI 都有兩份額度：「這 5 小時」和「這週」。其中一份用完就要等它重設。\n" +
+                        "進度條有顏色的是已經用掉的，沒顏色的是還剩的。\n" +
                         "桌面小工具：長按桌面 →「小工具」→ 找「AI 用量」。\n" +
                         "登入資料只存在這支手機，App 只讀取用量，不會用你的帳號做其他事。",
                     style = MaterialTheme.typography.bodySmall,
@@ -338,14 +338,16 @@ private fun GroupSection(name: String, group: QuotaGroup, color: Color) {
     }
 }
 
-/** 還能用就列出還剩多少；用完了先說什麼時候恢復，其他額度用小字列在下面 */
+/** 每份額度用了多少；有額度用完時，先說什麼時候恢復 */
 @Composable
 private fun GroupBody(group: QuotaGroup, color: Color) {
     val limit = group.tightest()
-    if (group.status() != QuotaStatus.OUT || limit == null) {
-        group.windows.forEach { WindowRow(it, color) }
-        return
-    }
+    if (group.status() == QuotaStatus.OUT && limit != null) UsedUpNote(limit)
+    group.windows.forEach { WindowRow(it, color) }
+}
+
+@Composable
+private fun UsedUpNote(limit: QuotaWindow) {
     Column(Modifier.padding(top = 10.dp)) {
         Text(
             "${limit.plainLabel}的額度用完了",
@@ -357,14 +359,6 @@ private fun GroupBody(group: QuotaGroup, color: Color) {
                 "${TimeFormat.moment(it)} 恢復（${TimeFormat.until(it)}）",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        group.windows.filter { it != limit }.forEach {
-            Text(
-                "${it.plainLabel}還剩 ${it.remainingPercent}%，但要等${limit.plainLabel}的額度恢復才能用",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
@@ -394,14 +388,14 @@ private fun WindowRow(w: QuotaWindow, color: Color) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(w.plainLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
-                "${TimeFormat.reset(w.resetsAt)}  還剩 ${w.remainingPercent}%",
+                "${TimeFormat.reset(w.resetsAt)}  已用 ${TimeFormat.percent(w.usedPercent)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(
-            progress = { w.remainingPercent / 100f },
+            progress = { (w.usedPercent / 100.0).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().height(6.dp),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,

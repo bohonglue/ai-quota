@@ -45,7 +45,6 @@ import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
 import app.aiquota.core.plainLabel
-import app.aiquota.core.remainingPercent
 import app.aiquota.refresh.RefreshWorker
 
 /** 桌面小工具：每個 AI 一區，每條額度一條進度條 */
@@ -163,23 +162,14 @@ private fun GroupBlock(group: QuotaGroup, provider: QuotaProvider) {
         }
         val limit = group.tightest()
         if (status == QuotaStatus.OUT && limit != null) {
-            // 用完了先說什麼時候恢復，其他額度用一行帶過
+            // 用完了先說什麼時候恢復
             Text(
                 "${limit.plainLabel}的額度用完了" + (limit.resetsAt?.let { "，${TimeFormat.moment(it)} 恢復" } ?: ""),
                 style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
                 modifier = GlanceModifier.padding(top = 3.dp),
             )
-            val others = group.windows.filter { it != limit }
-            if (others.isNotEmpty()) {
-                Text(
-                    others.joinToString("、") { "${it.plainLabel}還剩 ${it.remainingPercent}%" } + "，要等恢復才能用",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
-                    modifier = GlanceModifier.padding(top = 2.dp),
-                )
-            }
-        } else {
-            group.windows.forEach { WindowRow(it, provider) }
         }
+        group.windows.forEach { WindowRow(it, provider) }
     }
 }
 
@@ -196,13 +186,13 @@ private fun WindowRow(w: QuotaWindow, provider: QuotaProvider) {
             maxLines = 1,
         )
         Text(
-            "${TimeFormat.resetShort(w.resetsAt).let { if (it.isEmpty()) "" else "$it 補滿  " }}剩 ${w.remainingPercent}%",
+            "${TimeFormat.resetShort(w.resetsAt).let { if (it.isEmpty()) "" else "$it 重設  " }}已用 ${TimeFormat.percent(w.usedPercent)}",
             style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp),
             maxLines = 1,
         )
     }
     LinearProgressIndicator(
-        progress = w.remainingPercent / 100f,
+        progress = (w.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
         modifier = GlanceModifier.fillMaxWidth().height(4.dp),
         color = ColorProvider(Color(provider.color)),
         backgroundColor = ColorProvider(Color(0x33888888)),
