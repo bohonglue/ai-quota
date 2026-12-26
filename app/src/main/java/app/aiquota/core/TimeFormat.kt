@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 補滿時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
+/** 重設時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
 object TimeFormat {
     private val locale = Locale.TRADITIONAL_CHINESE
     private val time = DateTimeFormatter.ofPattern("ah:mm", locale)
@@ -15,8 +15,8 @@ object TimeFormat {
 
     fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String = when {
         epochMs == null -> ""
-        epochMs <= now -> "已補滿"
-        else -> "${moment(epochMs, now)} 補滿"
+        epochMs <= now -> "已重設"
+        else -> "${moment(epochMs, now)} 重設"
     }
 
     /** 未來的時間點：「下午8:50」「週二 下午9:00」 */
