@@ -25,12 +25,8 @@ PY
 adb shell am force-stop $P; adb push /tmp/ai_quota.xml /data/local/tmp/s.xml; adb shell run-as $P mkdir -p shared_prefs; adb shell "run-as $P sh -c 'cat > shared_prefs/ai_quota.xml' < /data/local/tmp/s.xml"; }
 T(){ adb shell svc wifi enable; seed 0; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; adb shell input keyevent HOME; }
 T
-if [ "$1" = 34 ]; then
-echo "=== A background, screen on"; sleep 35; prefs | grep google; sleep 140; prefs | grep google
-else
-echo "=== B screen off then on"; adb shell input keyevent SLEEP; sleep 175; prefs | grep google; adb shell input keyevent WAKEUP; sleep 8; prefs | grep google
-fi
-echo "=== C app updated while running"; svc; adb install -r app/build/outputs/apk/debug/app-debug.apk; sleep 10; svc
-echo "=== D reboot"; adb reboot; sleep 10; adb wait-for-device; timeout 200 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'; sleep 5; adb shell input keyevent 82; sleep 40; svc
-echo "=== crashes"; adb logcat -d | grep -E "FATAL|mAllowStartForeground false|aiquota.*Exception" | tail -20
+W(){ adb shell dumpsys power | grep -m1 mWakefulness=; prefs | grep google; }
+echo "=== B"; sleep 5; adb shell input keyevent SLEEP; sleep 3; W; for i in 1 2 3 4; do sleep 45; W; done
+echo WAKE; adb shell input keyevent WAKEUP; sleep 8; W
+adb logcat -d | grep -iE "Going to sleep|Waking up|SCREEN_O|WM-WorkerWrapper|WM-.*RefreshWorker|FATAL" | tail -30
 exit 0

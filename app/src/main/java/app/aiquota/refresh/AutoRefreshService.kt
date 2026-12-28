@@ -59,14 +59,16 @@ class AutoRefreshService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (getSystemService(PowerManager::class.java).isInteractive) startLoop()
+        if (isScreenOn()) startLoop()
         return START_STICKY
     }
+
+    private fun isScreenOn() = getSystemService(PowerManager::class.java).isInteractive
 
     private fun startLoop() {
         if (loop?.isActive == true) return
         loop = scope.launch {
-            while (isActive) {
+            while (isActive && isScreenOn()) {
                 // 手機剛醒來時網路常常還沒接上，等一下就再試
                 val online = Refresher.isOnline(this@AutoRefreshService)
                 if (online) Refresher.refreshDue(this@AutoRefreshService)
