@@ -107,6 +107,8 @@ fun HomeScreen() {
     // 每次回到這個畫面就更新，停在畫面上時也持續更新
     LifecycleResumeEffect(Unit) {
         val updating = scope.launch {
+            // 沒網路時也要做：自動更新的服務只能趁 App 在畫面上時啟動
+            Refresher.updateViews(context)
             Refresher.refreshDue(context, RefreshPolicy.ON_OPEN_MS)
             while (isActive) {
                 delay(RefreshPolicy.TICK_MS)

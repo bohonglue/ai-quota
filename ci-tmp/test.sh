@@ -30,6 +30,12 @@ adb shell am start -W -n $P/.MainActivity; sleep 12
 prefs; svc; shot app1
 adb shell input swipe 500 1800 500 600 300; sleep 2; shot app2
 adb shell input keyevent HOME; sleep 2; adb shell cmd statusbar expand-notifications; sleep 3; shot notif
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > /tmp/u.xml
+XY=$(python3 -c "
+import re
+m=[re.search(r'bounds=.\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n) for n in re.findall(r'<node[^>]*已用　[^>]*>',open('/tmp/u.xml').read())]
+print(*( ((int(m[0][1])+int(m[0][3]))//2,(int(m[0][2])+int(m[0][4]))//2) if m else (0,0)))"); echo tap $XY
+adb shell input tap $XY; sleep 3; shot notif2
 adb shell cmd statusbar collapse
 echo "=== 2 stale alarm"; adb shell dumpsys alarm | grep -A4 StaleAlarm | head -12
 echo "=== 3 back online with app in background, screen on: service must refresh by itself"
@@ -38,7 +44,10 @@ prefs; svc
 echo "=== 4 screen off / on"
 seed 1; adb shell am start -W -n $P/.MainActivity; sleep 6; adb shell input keyevent HOME; svc
 adb shell input keyevent SLEEP; sleep 5; svc; adb shell input keyevent WAKEUP; sleep 5; svc
-echo "=== 5 reboot-style start"; adb shell am kill $P
-adb shell am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n $P/.refresh.BootReceiver; sleep 5; svc
+echo "=== 5 screen off long enough, then on: refresh at once"
+seed 1; adb shell am start -W -n $P/.MainActivity; sleep 3; adb shell input keyevent HOME; adb shell input keyevent SLEEP; sleep 2
+prefs; adb shell input keyevent WAKEUP; sleep 8; prefs
+echo "=== 6 app updated while closed"; adb shell am force-stop $P; svc; echo stopped
+adb install -r app/build/outputs/apk/debug/app-debug.apk; sleep 10; svc
 echo "=== crashes"; adb logcat -d | grep -E "FATAL|AndroidRuntime|ForegroundService" | tail -40
 exit 0
