@@ -44,7 +44,9 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
+import app.aiquota.core.isStale
 import app.aiquota.core.plainLabel
+import app.aiquota.core.statusOf
 import app.aiquota.refresh.RefreshWorker
 
 /** 桌面小工具：每個 AI 一區，每條額度一條進度條 */
@@ -115,6 +117,7 @@ private fun Content(items: List<Pair<QuotaProvider, QuotaSnapshot?>>) {
                             )
                             val note = when {
                                 snap?.needsLogin == true -> "  請重新登入"
+                                snap?.isStale() == true -> "  ⚠ 更新於 ${TimeFormat.clock(snap.updatedAt)}"
                                 snap?.error != null -> "  ⚠"
                                 else -> snap?.plan?.let { "  $it" } ?: ""
                             }
@@ -126,7 +129,7 @@ private fun Content(items: List<Pair<QuotaProvider, QuotaSnapshot?>>) {
                 }
                 // Glance 一個 Column 最多 10 個子元件，所以每組模型自成一個 item
                 snap?.windows.orEmpty().grouped().filter { it.name != null }.forEach { g ->
-                    item { GroupBlock(g, provider) }
+                    item { GroupBlock(g, snap!!.statusOf(g), provider) }
                 }
             }
         }
@@ -135,9 +138,8 @@ private fun Content(items: List<Pair<QuotaProvider, QuotaSnapshot?>>) {
 
 /** 一組模型：名稱、還能不能用，以及每條額度 */
 @Composable
-private fun GroupBlock(group: QuotaGroup, provider: QuotaProvider) {
+private fun GroupBlock(group: QuotaGroup, status: QuotaStatus, provider: QuotaProvider) {
     val color = GlanceTheme.colors.onSurface
-    val status = group.status()
     Column(modifier = GlanceModifier.fillMaxWidth().padding(top = 5.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -151,9 +153,14 @@ private fun GroupBlock(group: QuotaGroup, provider: QuotaProvider) {
                     QuotaStatus.OK -> "可以用"
                     QuotaStatus.LOW -> "快用完"
                     QuotaStatus.OUT -> "不能用"
+                    QuotaStatus.STALE -> "資料太舊"
                 },
                 style = TextStyle(
-                    color = if (status == QuotaStatus.OUT) GlanceTheme.colors.error else color,
+                    color = when (status) {
+                        QuotaStatus.OUT -> GlanceTheme.colors.error
+                        QuotaStatus.STALE -> GlanceTheme.colors.onSurfaceVariant
+                        else -> color
+                    },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                 ),

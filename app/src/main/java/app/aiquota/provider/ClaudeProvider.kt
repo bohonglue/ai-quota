@@ -28,6 +28,9 @@ object ClaudeProvider : QuotaProvider {
     override val supportsBrowserLogin = true
     override val useSystemBrowser = true
 
+    /** 這個 API 查太勤會回 429，所以比其他家慢一點 */
+    override val autoRefreshMs = 5 * 60_000L
+
     private const val CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
     private const val AUTHORIZE_URL = "https://claude.com/cai/oauth/authorize"
     private const val TOKEN_URL = "https://platform.claude.com/v1/oauth/token"

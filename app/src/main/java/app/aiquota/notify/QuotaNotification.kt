@@ -1,6 +1,7 @@
 package app.aiquota.notify
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -23,8 +24,10 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
+import app.aiquota.core.isStale
 import app.aiquota.core.isUsedUp
 import app.aiquota.core.plainLabel
+import app.aiquota.refresh.AutoRefreshService
 import app.aiquota.refresh.RefreshWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +41,7 @@ import kotlin.math.roundToInt
  */
 object QuotaNotification {
     private const val CHANNEL = "quota"
-    private const val ID = 1
+    const val ID = 1
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -59,14 +62,27 @@ object QuotaNotification {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun update(context: Context) {
+    fun shouldShow(context: Context): Boolean {
         val store = Store.get(context)
-        val items = store.visibleSnapshots()
+        return store.notificationEnabled.value && store.visibleSnapshots().isNotEmpty() && canPost(context)
+    }
+
+    /** 更新通知，並讓自動更新的服務跟著通知開或關 */
+    fun update(context: Context) {
+        AutoRefreshService.sync(context)
         val nm = NotificationManagerCompat.from(context)
-        if (!store.notificationEnabled.value || items.isEmpty() || !canPost(context)) {
+        if (!shouldShow(context)) {
             nm.cancel(ID)
             return
         }
+        try {
+            nm.notify(ID, build(context))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun build(context: Context): Notification {
+        val items = Store.get(context).visibleSnapshots()
 
         val collapsed = RemoteViews(context.packageName, R.layout.notif_collapsed)
         val expanded = RemoteViews(context.packageName, R.layout.notif_expanded)
@@ -88,7 +104,7 @@ object QuotaNotification {
                     used(it)
                 }
                 else -> used(windows.grouped().first())
-            }
+            } + if (snap?.isStale() == true && !snap.needsLogin) "（${TimeFormat.clock(snap.updatedAt)}）" else ""
 
             // 展開：每條額度一行「Claude  5 小時 ▬▬▬ 已用 64%  20:50」，三家 AI 也放得下
             if (windows.isEmpty() || snap?.needsLogin == true) {
@@ -101,7 +117,7 @@ object QuotaNotification {
                 expanded.addView(R.id.rows, msg)
                 continue
             }
-            val warn = if (snap?.error != null) " ⚠" else ""
+            val warn = if (snap?.error != null || snap?.isStale() == true) " ⚠" else ""
             val rows = if (groups.isEmpty()) {
                 windows.mapIndexed { i, w -> Triple(if (i == 0) provider.name + warn else "", shortLabel(w), w) }
             } else {
@@ -143,7 +159,7 @@ object QuotaNotification {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        return NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(collapsed)
@@ -161,11 +177,8 @@ object QuotaNotification {
             .addAction(0, "開啟 App", open)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        val n = builder.build()
-        try {
-            nm.notify(ID, n)
-        } catch (_: SecurityException) {
-        }
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
     }
 
     private fun shortGroup(name: String?): String =

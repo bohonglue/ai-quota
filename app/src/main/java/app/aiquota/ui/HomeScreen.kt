@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.aiquota.core.LoginRequest
 import app.aiquota.core.Providers
 import app.aiquota.core.QuotaProvider
@@ -67,10 +68,15 @@ import app.aiquota.core.QuotaWindow
 import app.aiquota.core.Store
 import app.aiquota.core.TimeFormat
 import app.aiquota.core.grouped
+import app.aiquota.core.isStale
 import app.aiquota.core.plainLabel
+import app.aiquota.core.statusOf
 import app.aiquota.login.LoginActivity
 import app.aiquota.notify.QuotaNotification
+import app.aiquota.refresh.RefreshPolicy
 import app.aiquota.refresh.Refresher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,11 +94,35 @@ fun HomeScreen() {
     var pasteFor by remember { mutableStateOf<Pair<QuotaProvider, LoginRequest>?>(null) }
     var confirmSignOut by remember { mutableStateOf<QuotaProvider?>(null) }
 
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+
     fun refresh() {
         if (refreshing) return
         refreshing = true
         scope.launch {
             try { Refresher.refreshAll(context) } finally { refreshing = false }
+        }
+    }
+
+    // 每次回到這個畫面就更新，停在畫面上時也持續更新
+    LifecycleResumeEffect(Unit) {
+        val updating = scope.launch {
+            Refresher.refreshDue(context, RefreshPolicy.ON_OPEN_MS)
+            while (isActive) {
+                delay(RefreshPolicy.TICK_MS)
+                Refresher.refreshDue(context)
+            }
+        }
+        // 「幾分鐘前」和「資料太舊」要跟著時間變
+        val clock = scope.launch {
+            while (isActive) {
+                now = System.currentTimeMillis()
+                delay(10_000)
+            }
+        }
+        onPauseOrDispose {
+            updating.cancel()
+            clock.cancel()
         }
     }
 
@@ -108,7 +138,6 @@ fun HomeScreen() {
 
     LaunchedEffect(Unit) {
         if (notifyOn) askNotificationPermission()
-        if (signedIn.isNotEmpty()) refresh()
     }
 
     Scaffold(
@@ -140,6 +169,7 @@ fun HomeScreen() {
                     provider = p,
                     signedIn = p.id in signedIn,
                     snapshot = snapshots[p.id],
+                    now = now,
                     onLogin = { context.startActivity(LoginActivity.intent(context, p.id)) },
                     onBrowserLogin = {
                         val req = p.newBrowserLogin()
@@ -160,7 +190,7 @@ fun HomeScreen() {
                         Column(Modifier.weight(1f)) {
                             Text("在通知欄常駐顯示", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "收合成一行，點一下就在通知列展開。每 15 分鐘自動更新，也可以按通知上的「重新整理」。",
+                                "收合成一行，點一下就在通知列展開。開著時，手機螢幕亮著就會每幾分鐘自動更新；關掉的話，背景大約每 15 分鐘才更新一次。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -236,6 +266,7 @@ private fun ProviderCard(
     provider: QuotaProvider,
     signedIn: Boolean,
     snapshot: QuotaSnapshot?,
+    now: Long,
     onLogin: () -> Unit,
     onBrowserLogin: () -> Unit,
     onSignOut: () -> Unit,
@@ -255,7 +286,7 @@ private fun ProviderCard(
                 // 沒有分組的 AI，能不能用直接標在名稱旁邊
                 snapshot?.windows.orEmpty().grouped().singleOrNull { it.name == null }
                     ?.takeIf { signedIn && !snapshot!!.needsLogin }
-                    ?.let { StatusPill(it.status()) }
+                    ?.let { StatusPill(snapshot!!.statusOf(it, now)) }
                 if (signedIn) TextButton(onClick = onSignOut) { Text("登出") }
             }
             if (!signedIn) {
@@ -291,15 +322,17 @@ private fun ProviderCard(
             windows.grouped().forEachIndexed { i, g ->
                 if (g.name != null) {
                     if (i > 0) HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    GroupSection(g.name, g, Color(provider.color))
+                    GroupSection(g.name, g, snapshot!!.statusOf(g, now), Color(provider.color))
                 } else {
                     GroupBody(g, Color(provider.color))
                 }
             }
             snapshot?.updatedAt?.takeIf { it > 0 }?.let {
                 Spacer(Modifier.height(8.dp))
+                val stale = snapshot.isStale(now)
                 Text(
-                    "更新於 ${TimeFormat.clock(it)}",
+                    "更新於 ${TimeFormat.clock(it)}（${TimeFormat.ago(it, now)}）" +
+                        if (stale && !snapshot.needsLogin) "，請按右上角重新整理" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -310,7 +343,7 @@ private fun ProviderCard(
 
 /** 一組模型：名稱、現在能不能用、哪些模型算這組，以及還剩多少 */
 @Composable
-private fun GroupSection(name: String, group: QuotaGroup, color: Color) {
+private fun GroupSection(name: String, group: QuotaGroup, status: QuotaStatus, color: Color) {
     Column(Modifier.padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -319,7 +352,7 @@ private fun GroupSection(name: String, group: QuotaGroup, color: Color) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            StatusPill(group.status())
+            StatusPill(status)
         }
         val hint = when (name) {
             "Gemini 模型" -> "名字有 Gemini 的模型都用這份額度"
@@ -371,6 +404,7 @@ private fun StatusPill(status: QuotaStatus) {
         QuotaStatus.OK -> "可以用" to if (dark) Color(0xFF8BD99A) else Color(0xFF1B6E32)
         QuotaStatus.LOW -> "快用完" to if (dark) Color(0xFFF5C451) else Color(0xFF7A5200)
         QuotaStatus.OUT -> "不能用" to MaterialTheme.colorScheme.error
+        QuotaStatus.STALE -> "資料太舊" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(
         text,
