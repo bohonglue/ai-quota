@@ -22,4 +22,4 @@ jobs:
           sleep 25; tail -30 /tmp/emu.log; pgrep -f qemu || exit 1
           timeout 600 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
           sleep 20
-          bash ci-tmp/test.sh 2>&1
+          bash ci-tmp/test.sh ${{ matrix.api }} 2>&1
