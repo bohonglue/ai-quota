@@ -28,6 +28,9 @@ object GeminiAppProvider : QuotaProvider {
     override val color = 0xFF4C8DF6.toInt()
     override val loginHint = "在 App 內登入 gemini.google.com，讀取「設定 → 用量限制」上的目前用量與每週上限（實驗性）。"
 
+    /** 每次都要在背景打開整個網頁，所以間隔長一點 */
+    override val autoRefreshMs = 8 * 60_000L
+
     override val webPageUrl = "https://gemini.google.com/app?hl=zh-TW"
 
     /**

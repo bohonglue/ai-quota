@@ -40,6 +40,17 @@ object TimeFormat {
         }
     }
 
+    /** 過了多久：「剛剛」「12 分鐘前」「3 小時前」 */
+    fun ago(epochMs: Long, now: Long = System.currentTimeMillis()): String {
+        val diff = now - epochMs
+        return when {
+            diff < 60_000 -> "剛剛"
+            diff < HOUR -> "${diff / 60_000} 分鐘前"
+            diff < 2 * DAY -> "${diff / HOUR} 小時前"
+            else -> "${diff / DAY} 天前"
+        }
+    }
+
     /** 短版，給通知收合時用：「2小時後」「週二」 */
     fun resetShort(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
         if (epochMs == null) return ""

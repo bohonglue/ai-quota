@@ -3,6 +3,10 @@
 
     <!-- 查詢各家 AI 的用量、GitHub 檢查更新 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 螢幕亮著時持續自動更新 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -56,6 +60,19 @@
         <receiver
             android:name=".notify.NotificationActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".refresh.StaleAlarm"
+            android:exported="false" />
+
+        <service
+            android:name=".refresh.AutoRefreshService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the ongoing AI quota notification up to date while the screen is on" />
+        </service>
 
         <receiver
             android:name=".refresh.BootReceiver"

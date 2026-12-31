@@ -3,7 +3,24 @@ package app.aiquota.core
 import kotlin.math.floor
 
 /** 一組共用同一份額度的模型現在還能不能用 */
-enum class QuotaStatus { OK, LOW, OUT }
+enum class QuotaStatus {
+    OK, LOW, OUT,
+
+    /** 數字太舊，不能保證還能用 */
+    STALE,
+}
+
+/** 超過這個時間沒更新的數字就算太舊 */
+const val STALE_MS = 10 * 60_000L
+
+fun QuotaSnapshot.isStale(now: Long = System.currentTimeMillis()): Boolean =
+    updatedAt > 0 && now - updatedAt >= STALE_MS
+
+/** 這組模型現在的狀態。額度只會越用越少，所以「用完」在重設前都算數，其他的太舊就不敢保證 */
+fun QuotaSnapshot.statusOf(group: QuotaGroup, now: Long = System.currentTimeMillis()): QuotaStatus {
+    val status = group.status(now)
+    return if (status != QuotaStatus.OUT && isStale(now)) QuotaStatus.STALE else status
+}
 
 /**
  * 共用同一份額度的一組模型，例如 Antigravity 的「Gemini 模型」。

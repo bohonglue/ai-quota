@@ -34,6 +34,9 @@ interface QuotaProvider {
     /** 登入前顯示的說明 */
     val loginHint: String
 
+    /** 螢幕亮著時多久自動更新一次。要比 [STALE_MS] 短，不然數字會一直被標成太舊 */
+    val autoRefreshMs: Long get() = 2 * 60_000L
+
     /** App 內網頁登入：開這個網址，等網頁轉到 [LoginRequest.redirectUri] 時攔下來 */
     fun newWebLogin(): LoginRequest
 
