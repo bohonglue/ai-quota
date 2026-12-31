@@ -5,30 +5,44 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** 重設時間的顯示：24 小時內「下午8:50」，再久一點「週二 下午9:00」，超過一週「12月1日 上午9:18」 */
+/** 重設時間的顯示：一律寫出日期，超過 20 小時的再加上星期幾 */
 object TimeFormat {
     private val locale = Locale.TRADITIONAL_CHINESE
-    private val time = DateTimeFormatter.ofPattern("ah:mm", locale)
-    private val weekdayTime = DateTimeFormatter.ofPattern("EEE ah:mm", locale)
     private val dateTime = DateTimeFormatter.ofPattern("M月d日 ah:mm", locale)
+    private val dateWeekdayTime = DateTimeFormatter.ofPattern("M月d日 EEE ah:mm", locale)
+    private val shortDateTime = DateTimeFormatter.ofPattern("M/d ah:mm", locale)
+    private val shortDateWeekdayTime = DateTimeFormatter.ofPattern("M/d EEE ah:mm", locale)
+    private val compact = DateTimeFormatter.ofPattern("M/d HH:mm", locale)
     private val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
 
-    fun reset(epochMs: Long?, now: Long = System.currentTimeMillis()): String = when {
-        epochMs == null -> ""
-        epochMs <= now -> "已重設"
-        else -> "${moment(epochMs, now)} 重設"
+    /** App 用：「1月5日 週二 下午9:00 重設」 */
+    fun reset(w: QuotaWindow, now: Long = System.currentTimeMillis()): String =
+        resetText(w, now) { "${moment(it, now)} 重設" }
+
+    /** 桌面小工具用：「1/5 週二 下午9:00 重設」 */
+    fun resetShort(w: QuotaWindow, now: Long = System.currentTimeMillis()): String =
+        resetText(w, now) { "${momentShort(it, now)} 重設" }
+
+    /** 通知展開的一行用，最短：「1/5 21:00」 */
+    fun resetCompact(w: QuotaWindow, now: Long = System.currentTimeMillis()): String =
+        resetText(w, now) { compact.format(local(it)) }
+
+    /** 服務沒給重設時間時直說，不自己猜一個；完全沒用過的額度，要開始用才會起算 */
+    private fun resetText(w: QuotaWindow, now: Long, format: (Long) -> String): String = when {
+        w.resetsAt == null -> if (w.usedPercent <= 0.0) "還沒起算" else "時間不明"
+        w.resetsAt <= now -> "已重設"
+        else -> format(w.resetsAt)
     }
 
-    /** 未來的時間點：「下午8:50」「週二 下午9:00」 */
-    fun moment(epochMs: Long, now: Long = System.currentTimeMillis()): String {
-        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
-        val diff = epochMs - now
-        return when {
-            diff < 20 * HOUR -> time.format(t)
-            diff < 6 * DAY -> weekdayTime.format(t)
-            else -> dateTime.format(t)
-        }
-    }
+    /** 未來的時間點：「12月31日 下午8:50」「1月5日 週二 下午9:00」 */
+    fun moment(epochMs: Long, now: Long = System.currentTimeMillis()): String =
+        (if (epochMs - now < 20 * HOUR) dateTime else dateWeekdayTime).format(local(epochMs))
+
+    /** 同上，短版：「12/31 下午8:50」「1/5 週二 下午9:00」 */
+    fun momentShort(epochMs: Long, now: Long = System.currentTimeMillis()): String =
+        (if (epochMs - now < 20 * HOUR) shortDateTime else shortDateWeekdayTime).format(local(epochMs))
+
+    private fun local(epochMs: Long) = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
 
     /** 還要多久：「約 35 分鐘後」「約 22 小時後」「約 5 天後」 */
     fun until(epochMs: Long, now: Long = System.currentTimeMillis()): String {
@@ -51,33 +65,8 @@ object TimeFormat {
         }
     }
 
-    /** 短版，給通知收合時用：「2小時後」「週二」 */
-    fun resetShort(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
-        if (epochMs == null) return ""
-        val diff = epochMs - now
-        if (diff <= 0) return ""
-        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
-        return when {
-            diff < HOUR -> "${diff / 60_000 + 1}分後"
-            diff < 20 * HOUR -> time.format(t)
-            else -> DateTimeFormatter.ofPattern("EEE", locale).format(t)
-        }
-    }
-
-    /** 最短版，給通知展開的一行用：「20:50」「週六 21:00」或「12/8 21:00」 */
-    fun resetCompact(epochMs: Long?, now: Long = System.currentTimeMillis()): String {
-        if (epochMs == null || epochMs <= now) return ""
-        val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
-        val diff = epochMs - now
-        return when {
-            diff < 20 * HOUR -> clock.format(t)
-            diff < 6 * DAY -> DateTimeFormatter.ofPattern("EEE HH:mm", locale).format(t)
-            else -> DateTimeFormatter.ofPattern("M/d HH:mm", locale).format(t)
-        }
-    }
-
     fun clock(epochMs: Long): String =
-        clock.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+        clock.format(local(epochMs))
 
     fun percent(p: Double): String = "${Math.round(p.coerceIn(0.0, 100.0))}%"
 

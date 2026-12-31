@@ -171,7 +171,7 @@ private fun GroupBlock(group: QuotaGroup, status: QuotaStatus, provider: QuotaPr
         if (status == QuotaStatus.OUT && limit != null) {
             // 用完了先說什麼時候恢復
             Text(
-                "${limit.plainLabel}的額度用完了" + (limit.resetsAt?.let { "，${TimeFormat.moment(it)} 恢復" } ?: ""),
+                "${limit.plainLabel}的額度用完了" + (limit.resetsAt?.let { "，${TimeFormat.momentShort(it)} 恢復" } ?: ""),
                 style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
                 modifier = GlanceModifier.padding(top = 3.dp),
             )
@@ -193,7 +193,7 @@ private fun WindowRow(w: QuotaWindow, provider: QuotaProvider) {
             maxLines = 1,
         )
         Text(
-            "${TimeFormat.resetShort(w.resetsAt).let { if (it.isEmpty()) "" else "$it 重設  " }}已用 ${TimeFormat.percent(w.usedPercent)}",
+            "${TimeFormat.resetShort(w)}  已用 ${TimeFormat.percent(w.usedPercent)}",
             style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp),
             maxLines = 1,
         )

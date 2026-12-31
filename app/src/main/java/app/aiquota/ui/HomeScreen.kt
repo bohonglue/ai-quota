@@ -212,6 +212,7 @@ fun HomeScreen() {
             item {
                 Text(
                     "每個 AI 都有兩份額度：「這 5 小時」和「這週」。其中一份用完就要等它重設。\n" +
+                        "沒用完的額度到了重設日期就會歸零重算，不會累積。寫「還沒起算」的，要開始用才會有重設時間。\n" +
                         "進度條有顏色的是已經用掉的，沒顏色的是還剩的。\n" +
                         "桌面小工具：長按桌面 →「小工具」→ 找「AI 用量」。\n" +
                         "登入資料只存在這支手機，App 只讀取用量，不會用你的帳號做其他事。",
@@ -424,7 +425,7 @@ private fun WindowRow(w: QuotaWindow, color: Color) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(w.plainLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
-                "${TimeFormat.reset(w.resetsAt)}  已用 ${TimeFormat.percent(w.usedPercent)}",
+                "${TimeFormat.reset(w)}  已用 ${TimeFormat.percent(w.usedPercent)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
