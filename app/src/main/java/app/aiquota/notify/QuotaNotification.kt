@@ -106,7 +106,7 @@ object QuotaNotification {
                 else -> used(windows.grouped().first())
             } + if (snap?.isStale() == true && !snap.needsLogin) "（${TimeFormat.clock(snap.updatedAt)}）" else ""
 
-            // 展開：每條額度一行「Claude  5 小時 ▬▬▬ 已用 64%  20:50」，三家 AI 也放得下
+            // 展開：每條額度一行「Claude  5 小時 ▬▬▬ 已用 64%  12/31 20:50」，三家 AI 也放得下
             if (windows.isEmpty() || snap?.needsLogin == true) {
                 val msg = RemoteViews(context.packageName, R.layout.notif_msg)
                 msg.setTextViewText(R.id.name, provider.name)
@@ -129,7 +129,7 @@ object QuotaNotification {
                 val row = RemoteViews(context.packageName, R.layout.notif_row)
                 row.setTextViewText(R.id.name, name)
                 row.setTextViewText(R.id.label, label)
-                row.setTextViewText(R.id.reset, TimeFormat.resetCompact(w.resetsAt))
+                row.setTextViewText(R.id.reset, TimeFormat.resetCompact(w))
                 row.setTextViewText(R.id.percent, if (w.isUsedUp) "用完" else "已用 ${TimeFormat.percent(w.usedPercent)}")
                 row.setProgressBar(R.id.bar, 100, w.usedPercent.coerceIn(0.0, 100.0).roundToInt(), false)
                 if (Build.VERSION.SDK_INT >= 31) {
